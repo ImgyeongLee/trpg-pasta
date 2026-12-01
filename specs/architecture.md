@@ -34,7 +34,7 @@ src/
   lib/scenario/
     state.svelte.ts   시나리오 상태의 중심 (ScenarioState): 불러오기·집합·그룹·치환·세이브 직렬화·되돌리기
     types.ts          블록·세이브 형식 타입
-    tags.svelte.ts    그룹 태그 (프리셋 + 만든 태그)
+    tags.svelte.ts    그룹 태그 (프리셋 + 만든 태그). 프리셋은 이름·색·모아보기(핸드아웃 제외)만 덮어쓸 수 있고(`overrides`), 역할은 id로 정해짐. `isCollected`: 채팅 매크로 아래에 모을 태그 (핸드아웃 + `collect`를 켠 태그, 프리셋 포함)
     session.svelte.ts 세이브 목록·저장·열기, 저장 안 됨 표시
     export.svelte.ts  텍스트 만들기, 그림 파일 이름
     quotes.ts         대사 바깥 따옴표 떼기 (복사 페이지 「따옴표 빼고 복사」)
@@ -96,10 +96,11 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 | 정리 옵션            | localStorage `trpg.scenario.options`                       | JSON                                 |
 | 이름 치환 규칙       | localStorage `trpg.scenario.rules` (세이브에도 들어감)     | JSON                                 |
 | 만든 태그            | localStorage `trpg.groupTags` (쓴 것은 세이브에도 들어감)  | JSON                                 |
+| 기본 태그 이름·색·모아보기 | localStorage `trpg.presetTags` (이 컴퓨터에만, 바꾼 것만) | JSON                                 |
 
 ### 세이브 형식 (`SaveFile`, version 1)
 
-`format`, `version`, `name`, `savedAt`, `source`(텍스트 원문 / PDF 지문 SHA-256·크기), `options`, `stats`, `rules`, `activeIndex`, `crops`(그림 id → [쪽, x, y, w, h]), `sections`, `tags`(만든 태그).
+`format`, `version`, `name`, `savedAt`, `source`(텍스트 원문 / PDF 지문 SHA-256·크기), `options`, `stats`, `rules`, `activeIndex`, `crops`(그림 id → [쪽, x, y, w, h]), `sections`, `tags`(쓰인 만든 태그: `id`·`name`·`color`, 모아보기를 켰으면 `collect: true` — 없으면 꺼짐으로 읽으므로 예전 세이브도 그대로 열림).
 블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `im` 그림 id, `c` 그림 설명.
 
 **호환 규칙** (`unpackBlocks`): 예전 `t: "h"`(핸드아웃) → `핸드아웃` 태그 그룹, 예전 `k: "g"`(GM 정보 줄) → 이어진 줄끼리 `GM 정보` 태그 그룹. 형식을 바꾸면 여기에 규칙을 더한다.

@@ -1,17 +1,18 @@
 <script lang="ts">
-  // 매크로 아래의 핸드아웃 모음 (「핸드아웃」 태그가 붙은 그룹만). 카드를 누르면 그룹 전체(여러 줄)가 한 번에 복사된다.
+  // 매크로 아래의 그룹 모음: 「핸드아웃」 태그와 「모아보기」를 켠 만든 태그의 그룹을 태그별로. 카드를 누르면 그룹 전체(여러 줄)가 한 번에 복사된다.
   import { copyText } from "$lib/clipboard";
-  import { Check, Copy, Tag, TriangleAlert } from "$lib/icons";
+  import { BookKey, Check, Copy, Tag, TriangleAlert } from "$lib/icons";
   import { scenario } from "$lib/scenario/state.svelte";
-  import { HANDOUT_TAG, tags } from "$lib/scenario/tags.svelte";
+  import TagPicker from "$lib/scenario/TagPicker.svelte";
+  import { isCollected, isSecret, tags } from "$lib/scenario/tags.svelte";
   import type { GroupBlock } from "$lib/scenario/types";
 
   let { compact = false }: { compact?: boolean } = $props();
 
-  /** 채팅 매크로 쪽에는 핸드아웃만 모은다 (성공·실패 판정, 만든 태그는 시나리오 흐름에서만) */
+  /** 핸드아웃 먼저, 그다음 모아보기를 켠 만든 태그 순서 (성공·실패 판정은 시나리오 흐름에서만) */
   const sections = $derived(
     tags.all
-      .filter((tag) => tag.id === HANDOUT_TAG)
+      .filter(isCollected)
       .map((tag) => ({ tag, items: scenario.groups.filter((g) => g.tag === tag.id) }))
       .filter((s) => s.items.length),
   );
@@ -39,6 +40,13 @@
 </script>
 
 <div class="tag-groups" class:compact>
+  {#if !compact}
+    <!-- 채팅 매크로 페이지: 어떤 태그를 여기 모을지 바로 고칠 수 있게 (복사 페이지에서는 숨김) -->
+    <div class="manage">
+      <span class="muted">그룹 모음 · 핸드아웃과 「채팅 매크로에 모아보기」를 켠 태그</span>
+      <TagPicker manage />
+    </div>
+  {/if}
   {#each sections as { tag, items } (tag.id)}
     <section style:--tag={tag.color}>
       <header>
@@ -48,6 +56,16 @@
       </header>
       <div class="cards">
         {#each items as block (block.id)}
+          {#if isSecret(block)}
+            <!-- GM 정보: 모아도 복사되지 않는다 (보기만) -->
+            <div class="card secret" title="GM 정보 — 복사되지 않습니다">
+              <span class="head">
+                <span class="name">{scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""}</span>
+                <span class="status"><BookKey size={14} /> 복사 안 됨</span>
+              </span>
+              <span class="text">{scenario.finalText(block)}</span>
+            </div>
+          {:else}
           <button class="card" class:used={block.used} class:flash={flashId === block.id} onclick={(e) => copy(block, e)} title="누르면 전체를 복사">
             <span class="head">
               <span class="name">{scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""}</span>
@@ -57,12 +75,13 @@
             </span>
             <span class="text">{scenario.finalText(block)}</span>
           </button>
+          {/if}
         {/each}
       </div>
     </section>
   {:else}
     <p class="empty muted">
-      <Tag size={13} /> 시나리오 편집기에서 줄을 골라 「그룹으로 묶기」를 누르고 「핸드아웃」 태그를 붙이면 여기에 모입니다.
+      <Tag size={13} /> 시나리오 편집기에서 줄을 골라 「그룹으로 묶기」를 누르고 「핸드아웃」 태그(또는 「채팅 매크로에 모아보기」를 켠 태그)를 붙이면 여기에 모입니다.
     </p>
   {/each}
 </div>
@@ -75,6 +94,15 @@
     margin-top: 24px;
     padding-top: 16px;
     border-top: 1px solid var(--border);
+  }
+
+  .manage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
   }
 
   .compact {
@@ -140,6 +168,22 @@
   .card:hover {
     border-color: var(--accent);
     border-left-color: var(--tag);
+  }
+
+  /* GM 정보 카드: 눌러도 복사되지 않으니 마우스를 올려도 그대로 */
+  .card.secret {
+    cursor: default;
+  }
+
+  .card.secret:hover {
+    border-color: color-mix(in srgb, var(--tag) 40%, var(--border));
+    border-left-color: var(--tag);
+  }
+
+  .card.secret .status,
+  .card.secret:hover .status {
+    color: var(--tag);
+    font-size: 11px;
   }
 
   .card.flash {

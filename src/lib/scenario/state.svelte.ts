@@ -481,7 +481,7 @@ class ScenarioState {
       activeIndex: this.activeIndex,
       crops,
       sections: this.sections.map((s) => ({ l: s.label, r: [s.range.from, s.range.to, s.range.unit], b: s.blocks.map(packBlock) })),
-      tags: tags.custom.filter((t) => this.groups.some((g) => g.tag === t.id)).map(({ id, name, color }) => ({ id, name, color })),
+      tags: tags.custom.filter((t) => this.groups.some((g) => g.tag === t.id)).map(({ id, name, color, collect }) => ({ id, name, color, ...(collect ? { collect } : {}) })),
     };
   }
 
@@ -538,7 +538,7 @@ class ScenarioState {
       this.substituted = {};
       return;
     }
-    // 핸드아웃은 집합과 상관없이 복사 페이지에 모아 보이므로 전부 치환해 둔다.
+    // 핸드아웃·모아보기 태그 그룹은 집합과 상관없이 복사 페이지에 모아 보이므로 그룹은 전부 치환해 둔다.
     const sentences = [...section.blocks.filter((b): b is SentenceBlock => b.type === "sentence"), ...this.groups];
     const rules = $state.snapshot(this.rules);
     const texts = await invoke<string[]>("apply_substitutions", { texts: sentences.map((b) => b.text), rules });

@@ -1,17 +1,26 @@
 <script lang="ts">
   // 그룹 태그 고르기: 프리셋(핸드아웃·성공 판정·실패 판정) + 만든 태그 + 「태그 없음」.
-  // 맨 아래에서 새 태그를 만들 수 있고(이름·색), 만든 태그는 연필 버튼으로 고치거나 지운다.
+  // 맨 아래에서 새 태그를 만들 수 있고(이름·색·채팅 매크로에 모아보기), 연필 버튼으로 고친다.
+  // 만든 태그는 지울 수 있고, 프리셋은 이름·색만 고치며 「기본값으로」 되돌린다.
+  // `manage`면 「태그 관리」 버튼: 그룹에 붙이지 않고 태그를 고르면 바로 고치기 창이 열린다.
   import { Check, ChevronDown, Pencil, Plus, Tag } from "$lib/icons";
   import ConfirmButton from "$lib/ui/ConfirmButton.svelte";
-  import { isHexColor, TAG_SWATCHES, tags } from "./tags.svelte";
+  import Switch from "$lib/ui/Switch.svelte";
+  import { HANDOUT_TAG, isHexColor, TAG_SWATCHES, tags } from "./tags.svelte";
 
-  let { value, onchange, size = "sm" }: { value: string | undefined; onchange: (tag: string | undefined) => void; size?: "sm" | "md" } = $props();
+  let {
+    value = undefined,
+    onchange = undefined,
+    size = "sm",
+    manage = false,
+  }: { value?: string; onchange?: (tag: string | undefined) => void; size?: "sm" | "md"; manage?: boolean } = $props();
 
   let open = $state(false);
   /** list: 태그 목록 / new: 새 태그 / 그 밖: 고치는 태그 id */
   let mode = $state<"list" | "new" | string>("list");
   let draftName = $state("");
   let draftColor = $state(TAG_SWATCHES[0]);
+  let draftCollect = $state(false);
   let hex = $state(TAG_SWATCHES[0]);
   let trigger = $state<HTMLButtonElement>();
   let menu = $state<HTMLDivElement>();
@@ -52,13 +61,14 @@
   }
 
   function choose(id: string | undefined) {
-    if (id !== value) onchange(id);
+    if (id !== value) onchange?.(id);
     close();
   }
 
   function startNew() {
     draftName = "";
     draftColor = hex = TAG_SWATCHES[tags.custom.length % TAG_SWATCHES.length];
+    draftCollect = false;
     mode = "new";
   }
 
@@ -67,6 +77,7 @@
     if (!tag) return;
     draftName = tag.name;
     draftColor = hex = tag.color;
+    draftCollect = !!tag.collect;
     mode = id;
   }
 
@@ -76,16 +87,24 @@
 
   function save() {
     if (!canSave) return;
-    if (mode === "new") choose(tags.add(draftName, draftColor));
-    else {
-      tags.update(mode, { name: draftName, color: draftColor });
+    if (mode === "new") {
+      const id = tags.add(draftName, draftColor, draftCollect);
+      if (manage) mode = "list";
+      else choose(id);
+    } else {
+      tags.update(mode, { name: draftName, color: draftColor, ...(mode === HANDOUT_TAG ? {} : { collect: draftCollect }) });
       mode = "list";
     }
   }
 
   function remove(id: string) {
     tags.remove(id);
-    if (value === id) onchange(undefined);
+    if (value === id) onchange?.(undefined);
+    mode = "list";
+  }
+
+  function resetPreset(id: string) {
+    tags.resetPreset(id);
     mode = "list";
   }
 
@@ -125,6 +144,20 @@
   });
 </script>
 
+{#if manage}
+  <button
+    bind:this={trigger}
+    type="button"
+    class="btn sm"
+    class:open
+    aria-haspopup="dialog"
+    aria-expanded={open}
+    title="태그 이름·색 고치기, 채팅 매크로에 모아보기, 새 태그 만들기"
+    onclick={() => (open ? close() : show())}
+  >
+    <Tag size={14} /> 태그 관리
+  </button>
+{:else}
 <button
   bind:this={trigger}
   type="button"
@@ -140,6 +173,7 @@
   {#if current}<span class="dot"></span>{current.name}{:else}<Tag size={12} /> 태그 붙이기{/if}
   <ChevronDown size={12} class="chevron" />
 </button>
+{/if}
 
 {#if open}
   <div
@@ -156,25 +190,33 @@
     {#if mode === "list"}
       {#each tags.all as tag (tag.id)}
         <div class="option" class:selected={tag.id === value} style:--tag={tag.color}>
-          <button type="button" class="pick" role="option" aria-selected={tag.id === value} onclick={() => choose(tag.id)}>
+          <button
+            type="button"
+            class="pick"
+            role="option"
+            aria-selected={tag.id === value}
+            onclick={() => (manage ? startEdit(tag.id) : choose(tag.id))}
+            title={manage ? "누르면 고치기" : undefined}
+          >
             <span class="dot"></span>
             <span class="name">{tag.name}</span>
+            {#if tag.id !== HANDOUT_TAG && tag.collect}<span class="collected" title="채팅 매크로 아래에 모아 보임">모아보기</span>{/if}
             {#if tag.id === value}<Check size={14} />{/if}
           </button>
-          {#if !tag.preset}
-            <button type="button" class="icon-btn small" onclick={() => startEdit(tag.id)} title="태그 고치기" aria-label="{tag.name} 태그 고치기">
-              <Pencil size={13} />
-            </button>
-          {/if}
+          <button type="button" class="icon-btn small" onclick={() => startEdit(tag.id)} title="태그 고치기" aria-label="{tag.name} 태그 고치기">
+            <Pencil size={13} />
+          </button>
         </div>
       {/each}
-      <div class="option" class:selected={!value}>
-        <button type="button" class="pick" role="option" aria-selected={!value} onclick={() => choose(undefined)}>
-          <span class="dot none"></span>
-          <span class="name muted">태그 없음</span>
-          {#if !value}<Check size={14} />{/if}
-        </button>
-      </div>
+      {#if !manage}
+        <div class="option" class:selected={!value}>
+          <button type="button" class="pick" role="option" aria-selected={!value} onclick={() => choose(undefined)}>
+            <span class="dot none"></span>
+            <span class="name muted">태그 없음</span>
+            {#if !value}<Check size={14} />{/if}
+          </button>
+        </div>
+      {/if}
       <div class="divider"></div>
       <button type="button" class="add" onclick={startNew}><Plus size={14} /> 새 태그 만들기</button>
     {:else}
@@ -185,7 +227,7 @@
           save();
         }}
       >
-        <p class="form-title">{mode === "new" ? "새 태그" : "태그 고치기"}</p>
+        <p class="form-title">{mode === "new" ? "새 태그" : editing?.preset ? "기본 태그 고치기" : "태그 고치기"}</p>
         <input class="input" bind:value={draftName} use:focusSoon placeholder="태그 이름 (예: 단서, 광기)" aria-label="태그 이름" spellcheck="false" />
         <div class="swatches" role="radiogroup" aria-label="태그 색">
           {#each TAG_SWATCHES as color (color)}
@@ -219,8 +261,22 @@
         <div class="preview-row">
           <span class="chip sm" style:--tag={isHexColor(draftColor) ? draftColor : undefined}><span class="dot"></span>{draftName.trim() || "태그 이름"}</span>
         </div>
+        {#if editing?.preset}
+          <p class="preset-note">
+            기본 태그는 지울 수 없고 역할은 그대로예요{editing.id === HANDOUT_TAG ? ". 핸드아웃은 채팅 매크로에 늘 모여요." : editing.secret ? ". 모아도 복사되지 않아요." : "."}
+          </p>
+        {/if}
+        {#if mode !== HANDOUT_TAG}
+        <div class="collect" title="이 태그가 붙은 그룹을 핸드아웃처럼 채팅 매크로 아래에 모아 보여줍니다">
+          <Switch size="sm" bind:checked={draftCollect} label="채팅 매크로에 모아보기" />
+        </div>
+        {/if}
         <div class="actions">
-          {#if editing}
+          {#if editing?.preset}
+            {#if tags.isEdited(editing.id)}
+              <button type="button" class="btn sm" onclick={() => resetPreset(editing.id)} title="처음 이름·색으로 되돌리기">기본값으로</button>
+            {/if}
+          {:else if editing}
             <ConfirmButton
               variant="button"
               label="지우기"
@@ -239,6 +295,26 @@
 {/if}
 
 <style>
+  .collected {
+    flex: none;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    color: var(--text-muted);
+    font-size: 10px;
+    line-height: 16px;
+  }
+
+  .collect {
+    padding: 2px 0;
+  }
+
+  .preset-note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
   /* 태그 칩: --tag(태그 색)에서 바탕·글자색을 테마에 맞게 만든다 */
   .chip {
     display: inline-flex;

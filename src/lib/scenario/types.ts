@@ -151,7 +151,7 @@ export interface SaveFile {
   crops: Record<string, [number, number, number, number, number]>;
   sections: SavedSection[];
   /** 그룹에 쓰인 사람이 만든 태그 (프리셋 제외) */
-  tags?: { id: string; name: string; color: string }[];
+  tags?: { id: string; name: string; color: string; collect?: boolean }[];
 }
 
 export interface SavedSection {

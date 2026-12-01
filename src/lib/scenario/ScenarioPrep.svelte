@@ -37,6 +37,7 @@
   import SectionEditor from "./editor/SectionEditor.svelte";
   import RulesPanel from "./RulesPanel.svelte";
   import SectionList from "./SectionList.svelte";
+  import TagPicker from "./TagPicker.svelte";
   import { matchesFilter, save, scenario, type Filter } from "./state.svelte";
 
   let {
@@ -371,6 +372,7 @@
               <span class="toggle" title="이름 치환 결과를 문장 아래에 보여줍니다">
                 <Switch size="sm" bind:checked={scenario.showPreview}><Eye size={14} /> 치환 미리보기</Switch>
               </span>
+              <TagPicker manage />
               <button class="btn sm" onclick={() => editor.handle?.selectAll()} title="집합 전체 선택 (⌘/Ctrl+A)"><ListChecks size={14} /> 전체 선택</button>
               <button class="btn sm" onclick={undo} disabled={!scenario.canUndo} title="집합 나누기·합치기·삭제·이름 바꾸기 되돌리기 (글자 수정은 ⌘Z)">
                 <Undo2 size={14} /> 집합 되돌리기
