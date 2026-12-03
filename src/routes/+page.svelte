@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { BookOpen, Play, SquareTerminal } from "$lib/icons";
+  import { BookOpen, Play, SquareTerminal, Waypoints } from "$lib/icons";
+  import MapPage from "$lib/map/MapPage.svelte";
   import MacroBoard from "$lib/macros/MacroBoard.svelte";
   import { macros } from "$lib/macros/state.svelte";
   import CopyPage from "$lib/play/CopyPage.svelte";
@@ -17,6 +18,7 @@
   const editors = [
     { id: "scenario", label: "시나리오 준비", icon: BookOpen },
     { id: "macros", label: "채팅 매크로", icon: SquareTerminal },
+    { id: "map", label: "조사 맵", icon: Waypoints },
   ] as const;
   type Editor = (typeof editors)[number]["id"];
 
@@ -102,6 +104,8 @@
     </div>
     {#if editor === "macros"}
       <MacroBoard />
+    {:else if editor === "map"}
+      <MapPage />
     {/if}
   </main>
 </div>

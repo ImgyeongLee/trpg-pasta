@@ -152,6 +152,8 @@ export interface SaveFile {
   sections: SavedSection[];
   /** 그룹에 쓰인 사람이 만든 태그 (프리셋 제외) */
   tags?: { id: string; name: string; color: string; collect?: boolean }[];
+  /** 조사 맵 (없으면 맵 없음 — 맵 기능 전의 세이브) */
+  maps?: import("$lib/map/types").SavedMap[];
 }
 
 export interface SavedSection {

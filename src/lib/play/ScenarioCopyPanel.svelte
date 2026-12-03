@@ -6,13 +6,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { copyText } from "$lib/clipboard";
-  import { BookOpen, ChevronLeft, ChevronRight, Copy, Group, LoaderCircle, RotateCcw } from "$lib/icons";
+  import { ChevronLeft, ChevronRight, Copy, Group, LoaderCircle, RotateCcw } from "$lib/icons";
   import { layout } from "$lib/layout.svelte";
   import CopyRow from "$lib/scenario/CopyRow.svelte";
   import { scenario } from "$lib/scenario/state.svelte";
   import { isSecret, tags } from "$lib/scenario/tags.svelte";
   import Select from "$lib/ui/Select.svelte";
   import Switch from "$lib/ui/Switch.svelte";
+  import ViewToggle from "./ViewToggle.svelte";
   import type { Block, GroupBlock, SentenceBlock } from "$lib/scenario/types";
 
   let { active = true }: { active?: boolean } = $props();
@@ -147,7 +148,7 @@
 <section class="panel" aria-label="시나리오">
   <header>
     <div class="nav">
-      <BookOpen size={15} class="icon" />
+      <ViewToggle />
       <button class="icon-btn" onclick={() => stepSection(-1)} disabled={scenario.activeIndex <= 0} title="이전 집합 (←)">
         <ChevronLeft size={16} />
       </button>
@@ -229,11 +230,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-  }
-
-  .nav :global(.icon) {
-    margin-right: 4px;
-    color: var(--accent);
   }
 
   .unquote {

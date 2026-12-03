@@ -5,6 +5,9 @@ const KEY = "trpg.layout";
 /** 복사 페이지에서 시나리오 패널과 매크로 패널을 어떻게 놓을지 */
 export type CopyArrangement = "scenario-left" | "macros-left" | "scenario-top" | "macros-top";
 
+/** 복사 페이지 시나리오 패널에 보일 것: 문장 카드 / 조사 맵 */
+export type CopyView = "lines" | "map";
+
 /** 색 테마: 시스템(OS 설정을 따름) / 라이트 / 다크 */
 export type Theme = "system" | "light" | "dark";
 
@@ -25,6 +28,9 @@ interface Saved {
   showScenario: boolean;
   showMacros: boolean;
   copyUnquote: boolean;
+  copyView: CopyView;
+  /** 조사 맵 판정 형식으로 쓸 채팅 매크로 id (없으면 「기능 판정」) */
+  checkMacroId: string | null;
 }
 
 const DEFAULTS: Saved = {
@@ -44,6 +50,8 @@ const DEFAULTS: Saved = {
   showScenario: true,
   showMacros: true,
   copyUnquote: false,
+  copyView: "lines",
+  checkMacroId: null,
 };
 
 function load(): Saved {
@@ -81,6 +89,8 @@ class Layout {
   showMacros = $state(DEFAULTS.showMacros);
   /** 대사 카드를 복사할 때 바깥 따옴표를 뺄지 */
   copyUnquote = $state(DEFAULTS.copyUnquote);
+  copyView = $state<CopyView>(DEFAULTS.copyView);
+  checkMacroId = $state<string | null>(DEFAULTS.checkMacroId);
 
   constructor() {
     Object.assign(this, load());
@@ -109,6 +119,8 @@ class Layout {
           showScenario: this.showScenario,
           showMacros: this.showMacros,
           copyUnquote: this.copyUnquote,
+          copyView: this.copyView,
+          checkMacroId: this.checkMacroId,
         };
         try {
           localStorage.setItem(KEY, JSON.stringify(saved));

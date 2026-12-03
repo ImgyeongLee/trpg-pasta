@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import { packMaps, unpackMaps } from "$lib/map/save";
+import type { InvMap, MapContent } from "$lib/map/types";
 import { extractPage, openPdf, recropImages, sha256 } from "./pdf";
 import { GM_TAG, isSecret, tags } from "./tags.svelte";
 import type {
@@ -273,6 +275,13 @@ class ScenarioState {
   detected = $state<LabelCount[]>([]);
   /** 블록 id → 이름 치환 결과 (현재 집합) */
   substituted = $state<Record<number, string>>({});
+  /** 조사 맵에 직접 쓴 글 → 이름 치환 결과 */
+  substitutedFree = $state.raw(new Map<string, string>());
+
+  // ── 조사 맵 (→ specs/012-investigation-map) ──
+  maps = $state<InvMap[]>([]);
+  /** 조사 맵에서 복사한 카드 (`점id:desc`, `판정id:cmd|ok|ng`). 앱이 켜져 있는 동안만 */
+  mapUsed = new SvelteSet<string>();
 
   canUndo = $state(false);
 
@@ -319,6 +328,8 @@ class ScenarioState {
     this.#abort?.abort();
     this.expandedGroups.clear();
     this.usedLines.clear();
+    this.maps = [];
+    this.mapUsed.clear();
     for (const img of this.images.values()) URL.revokeObjectURL(img.url);
     this.images.clear();
     this.sections = [];
@@ -481,6 +492,7 @@ class ScenarioState {
       activeIndex: this.activeIndex,
       crops,
       sections: this.sections.map((s) => ({ l: s.label, r: [s.range.from, s.range.to, s.range.unit], b: s.blocks.map(packBlock) })),
+      ...(this.maps.length ? { maps: packMaps($state.snapshot(this.maps) as InvMap[], this.sections) } : {}),
       tags: tags.custom.filter((t) => this.groups.some((g) => g.tag === t.id)).map(({ id, name, color, collect }) => ({ id, name, color, ...(collect ? { collect } : {}) })),
     };
   }
@@ -504,6 +516,7 @@ class ScenarioState {
       blocks: unpackBlocks(s.b),
     }));
     this.activeIndex = Math.min(Math.max(0, file.activeIndex ?? 0), Math.max(0, this.sections.length - 1));
+    this.maps = unpackMaps(file.maps, this.sections);
     this.#crops = new Map(Object.entries(file.crops ?? {}).map(([id, [page, x, y, w, h]]) => [id, { page, x, y, w, h }]));
     if (file.source?.kind === "text") this.source = { kind: "text", text: file.source.text, gdocId: file.source.gdocId };
     else if (file.source?.kind === "pdf") this.pdfInfo = { size: file.source.size, sha256: file.source.sha256 };
@@ -539,12 +552,30 @@ class ScenarioState {
       return;
     }
     // 핸드아웃·모아보기 태그 그룹은 집합과 상관없이 복사 페이지에 모아 보이므로 그룹은 전부 치환해 둔다.
-    const sentences = [...section.blocks.filter((b): b is SentenceBlock => b.type === "sentence"), ...this.groups];
+    // 조사 맵에 연결한 다른 집합의 문장과, 맵에 직접 쓴 글도 함께 치환한다.
+    const linked = new Set<number>();
+    const free = new Set<string>();
+    const visit = (c: MapContent) => {
+      if (c.block !== undefined) linked.add(c.block);
+      else if (c.text.trim()) free.add(c.text);
+    };
+    for (const m of this.maps) for (const n of m.nodes) {
+      visit(n.description);
+      for (const c of n.checks) {
+        visit(c.success);
+        visit(c.failure);
+      }
+    }
+    const inSection = new Set(section.blocks.map((b) => b.id));
+    const extra = this.sections.flatMap((s) => s.blocks.filter((b): b is SentenceBlock => b.type === "sentence" && linked.has(b.id) && !inSection.has(b.id)));
+    const sentences = [...section.blocks.filter((b): b is SentenceBlock => b.type === "sentence"), ...extra, ...this.groups];
+    const freeTexts = [...free];
     const rules = $state.snapshot(this.rules);
-    const texts = await invoke<string[]>("apply_substitutions", { texts: sentences.map((b) => b.text), rules });
+    const texts = await invoke<string[]>("apply_substitutions", { texts: [...sentences.map((b) => b.text), ...freeTexts], rules });
     const map: Record<number, string> = {};
     sentences.forEach((b, i) => (map[b.id] = texts[i]));
     this.substituted = map;
+    this.substitutedFree = new Map(freeTexts.map((t, i) => [t, texts[sentences.length + i]]));
   }
 
   /** 복사 화면에 보여줄(붙여넣을) 최종 문장 */

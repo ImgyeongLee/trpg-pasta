@@ -63,3 +63,4 @@
 | [009](009-chat-macros/spec.md) | 채팅 매크로 | 구현됨 |
 | [010](010-app-shell/spec.md) | 앱 공통 (창 고정·배치·테마·글꼴) | 구현됨 |
 | [011](011-vector-figures/spec.md) | 벡터로 그린 그림 추출, 원본에서 직접 자르기 | 구현됨 |
+| [012](012-investigation-map/spec.md) | 조사 맵 (장소·조사 대상 그래프에서 눌러 복사) | 구현됨 |

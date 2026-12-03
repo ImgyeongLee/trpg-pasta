@@ -62,6 +62,7 @@
   $effect(() => {
     if (scenario.status === "processing") return;
     void $state.snapshot(scenario.sections);
+    void $state.snapshot(scenario.maps);
     void $state.snapshot(scenario.rules);
     void scenario.activeIndex;
     void scenario.source;
@@ -145,6 +146,7 @@
     void JSON.stringify(scenario.rules);
     void scenario.active?.blocks.map((b) => (b.type === "sentence" ? b.text : "")).join("\n");
     void scenario.groups.map((b) => b.text).join("\n");
+    void JSON.stringify(scenario.maps); // 조사 맵에 연결·직접 쓴 글
     const handle = setTimeout(() => scenario.refreshSubstitutions(), 200);
     return () => clearTimeout(handle);
   });

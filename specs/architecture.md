@@ -46,6 +46,7 @@ src/
     TagPicker, CopyRow, NoteEditor, SpeakerTag, ImageView, SectionList, RulesPanel, ExportMenu, ImportPanel
   lib/play/           복사 페이지 (CopyPage, ScenarioCopyPanel: 카드 키(`블록 id` 또는 펼친 그룹의 `블록 id:줄`)로 고르고, 집합마다 보던 위치를 모듈 변수에 기억, GroupList). 그룹 펼침·줄 복사 표시는 `scenario.expandedGroups`·`usedLines` (실행 중만)
   lib/macros/         채팅 매크로 (state, template, MacroBoard, MacroList, MacroCard)
+  lib/map/            조사 맵 (types, save: 세이브 변환, maps.svelte: 맵 조작·내용 글·판정 명령·조사 표시, layout: 자동 정렬, MapCanvas: SVG 선 + HTML 점, NodePanel·ContentCard·CheckCard·BlockPicker, MapPage: 조사 맵 페이지, MapPlay: 복사 페이지용). 맵 데이터는 `scenario.maps`
 ```
 
 ## 데이터 모델
@@ -100,7 +101,7 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 
 ### 세이브 형식 (`SaveFile`, version 1)
 
-`format`, `version`, `name`, `savedAt`, `source`(텍스트 원문 / PDF 지문 SHA-256·크기), `options`, `stats`, `rules`, `activeIndex`, `crops`(그림 id → [쪽, x, y, w, h]), `sections`, `tags`(쓰인 만든 태그: `id`·`name`·`color`, 모아보기를 켰으면 `collect: true` — 없으면 꺼짐으로 읽으므로 예전 세이브도 그대로 열림).
+`format`, `version`, `name`, `savedAt`, `source`(텍스트 원문 / PDF 지문 SHA-256·크기), `options`, `stats`, `rules`, `activeIndex`, `crops`(그림 id → [쪽, x, y, w, h]), `sections`, `maps`(조사 맵, 없으면 맵 없음: `i`·`n`, `nodes`[`i`, `k` p 장소/o 조사 대상, `n`, `x`, `y`, `d` 서술, `c` 판정[`i`, `s` 기능, `ok`, `ng`], `m` GM 메모], `e` 선 [from, to]. 내용은 `x` 직접 쓴 글(연결이면 그때의 사본) / `b` 연결한 블록 [집합 번호, 블록 번호]), `tags`(쓰인 만든 태그: `id`·`name`·`color`, 모아보기를 켰으면 `collect: true` — 없으면 꺼짐으로 읽으므로 예전 세이브도 그대로 열림).
 블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `im` 그림 id, `c` 그림 설명.
 
 **호환 규칙** (`unpackBlocks`): 예전 `t: "h"`(핸드아웃) → `핸드아웃` 태그 그룹, 예전 `k: "g"`(GM 정보 줄) → 이어진 줄끼리 `GM 정보` 태그 그룹. 형식을 바꾸면 여기에 규칙을 더한다.

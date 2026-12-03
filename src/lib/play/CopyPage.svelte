@@ -10,6 +10,7 @@
   import PinButton from "$lib/ui/PinButton.svelte";
   import Splitter from "$lib/ui/Splitter.svelte";
   import GroupList from "./GroupList.svelte";
+  import MapPlay from "$lib/map/MapPlay.svelte";
   import ScenarioCopyPanel from "./ScenarioCopyPanel.svelte";
 
   let { onclose, backLabel }: { onclose: () => void; backLabel: string } = $props();
@@ -46,7 +47,11 @@
 
 {#snippet scenarioPanel()}
   <div class="slot scenario" style:order={macrosFirst ? 3 : 1}>
-    <ScenarioCopyPanel />
+    {#if layout.copyView === "map"}
+      <MapPlay />
+    {:else}
+      <ScenarioCopyPanel />
+    {/if}
   </div>
 {/snippet}
 
