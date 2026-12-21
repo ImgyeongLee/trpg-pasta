@@ -6,7 +6,10 @@ const KEY = "trpg.layout";
 export type CopyArrangement = "scenario-left" | "macros-left" | "scenario-top" | "macros-top";
 
 /** 복사 페이지 시나리오 패널에 보일 것: 문장 카드 / 조사 맵 */
-export type CopyView = "lines" | "map";
+export type CopyView = "lines" | "map" | "notes";
+
+/** 메모 목록 보기: 카드형 / 목록형 */
+export type NotesView = "cards" | "list";
 
 /** 색 테마: 시스템(OS 설정을 따름) / 라이트 / 다크 */
 export type Theme = "system" | "light" | "dark";
@@ -31,6 +34,7 @@ interface Saved {
   copyView: CopyView;
   /** 조사 맵 판정 형식으로 쓸 채팅 매크로 id (없으면 「기능 판정」) */
   checkMacroId: string | null;
+  notesView: NotesView;
 }
 
 const DEFAULTS: Saved = {
@@ -52,6 +56,7 @@ const DEFAULTS: Saved = {
   copyUnquote: false,
   copyView: "lines",
   checkMacroId: null,
+  notesView: "cards",
 };
 
 function load(): Saved {
@@ -91,6 +96,7 @@ class Layout {
   copyUnquote = $state(DEFAULTS.copyUnquote);
   copyView = $state<CopyView>(DEFAULTS.copyView);
   checkMacroId = $state<string | null>(DEFAULTS.checkMacroId);
+  notesView = $state<NotesView>(DEFAULTS.notesView);
 
   constructor() {
     Object.assign(this, load());
@@ -121,6 +127,7 @@ class Layout {
           copyUnquote: this.copyUnquote,
           copyView: this.copyView,
           checkMacroId: this.checkMacroId,
+          notesView: this.notesView,
         };
         try {
           localStorage.setItem(KEY, JSON.stringify(saved));

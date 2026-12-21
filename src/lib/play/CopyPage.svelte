@@ -11,6 +11,8 @@
   import Splitter from "$lib/ui/Splitter.svelte";
   import GroupList from "./GroupList.svelte";
   import MapPlay from "$lib/map/MapPlay.svelte";
+  import NotesBoard from "$lib/notes/NotesBoard.svelte";
+  import ViewToggle from "./ViewToggle.svelte";
   import ScenarioCopyPanel from "./ScenarioCopyPanel.svelte";
 
   let { onclose, backLabel }: { onclose: () => void; backLabel: string } = $props();
@@ -31,7 +33,7 @@
     e.preventDefault();
     const target = e.target as HTMLElement;
     // 입력 중이면 먼저 입력칸에서만 빠져나온다.
-    if (target.closest("input, textarea")) {
+    if (target.closest("input, textarea, [contenteditable]")) {
       target.blur();
       return;
     }
@@ -49,6 +51,10 @@
   <div class="slot scenario" style:order={macrosFirst ? 3 : 1}>
     {#if layout.copyView === "map"}
       <MapPlay />
+    {:else if layout.copyView === "notes"}
+      <NotesBoard compact>
+        {#snippet lead()}<ViewToggle />{/snippet}
+      </NotesBoard>
     {:else}
       <ScenarioCopyPanel />
     {/if}

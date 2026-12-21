@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { packMaps, unpackMaps } from "$lib/map/save";
 import type { InvMap, MapContent } from "$lib/map/types";
+import { packNotes, unpackNotes } from "$lib/notes/format";
+import type { GmNote } from "$lib/notes/types";
 import { extractPage, openPdf, recropImages, sha256 } from "./pdf";
 import { GM_TAG, isSecret, tags } from "./tags.svelte";
 import type {
@@ -283,6 +285,9 @@ class ScenarioState {
   /** 조사 맵에서 복사한 카드 (`점id:desc`, `판정id:cmd|ok|ng`). 앱이 켜져 있는 동안만 */
   mapUsed = new SvelteSet<string>();
 
+  /** GM 메모 (→ specs/013-gm-notes) */
+  notes = $state<GmNote[]>([]);
+
   canUndo = $state(false);
 
 
@@ -330,6 +335,7 @@ class ScenarioState {
     this.usedLines.clear();
     this.maps = [];
     this.mapUsed.clear();
+    this.notes = [];
     for (const img of this.images.values()) URL.revokeObjectURL(img.url);
     this.images.clear();
     this.sections = [];
@@ -492,6 +498,7 @@ class ScenarioState {
       activeIndex: this.activeIndex,
       crops,
       sections: this.sections.map((s) => ({ l: s.label, r: [s.range.from, s.range.to, s.range.unit], b: s.blocks.map(packBlock) })),
+      ...(this.notes.length ? { notes: packNotes($state.snapshot(this.notes) as GmNote[]) } : {}),
       ...(this.maps.length ? { maps: packMaps($state.snapshot(this.maps) as InvMap[], this.sections) } : {}),
       tags: tags.custom.filter((t) => this.groups.some((g) => g.tag === t.id)).map(({ id, name, color, collect }) => ({ id, name, color, ...(collect ? { collect } : {}) })),
     };
@@ -517,6 +524,7 @@ class ScenarioState {
     }));
     this.activeIndex = Math.min(Math.max(0, file.activeIndex ?? 0), Math.max(0, this.sections.length - 1));
     this.maps = unpackMaps(file.maps, this.sections);
+    this.notes = unpackNotes(file.notes);
     this.#crops = new Map(Object.entries(file.crops ?? {}).map(([id, [page, x, y, w, h]]) => [id, { page, x, y, w, h }]));
     if (file.source?.kind === "text") this.source = { kind: "text", text: file.source.text, gdocId: file.source.gdocId };
     else if (file.source?.kind === "pdf") this.pdfInfo = { size: file.source.size, sha256: file.source.sha256 };

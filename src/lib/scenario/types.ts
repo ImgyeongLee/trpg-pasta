@@ -154,6 +154,8 @@ export interface SaveFile {
   tags?: { id: string; name: string; color: string; collect?: boolean }[];
   /** 조사 맵 (없으면 맵 없음 — 맵 기능 전의 세이브) */
   maps?: import("$lib/map/types").SavedMap[];
+  /** GM 메모 (없으면 메모 없음 — 메모 기능 전의 세이브) */
+  notes?: import("$lib/notes/types").SavedNote[];
 }
 
 export interface SavedSection {

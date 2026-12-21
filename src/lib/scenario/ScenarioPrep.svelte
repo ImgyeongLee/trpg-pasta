@@ -4,6 +4,8 @@
     BookKey,
     BookOpenText,
     ChevronDown,
+    ChevronLeft,
+    ChevronRight,
     ChevronUp,
     Eye,
     FileText,
@@ -26,6 +28,7 @@
   } from "$lib/icons";
   import { layout } from "$lib/layout.svelte";
   import Splitter from "$lib/ui/Splitter.svelte";
+  import Select from "$lib/ui/Select.svelte";
   import Switch from "$lib/ui/Switch.svelte";
   import SourceViewer from "./viewer/SourceViewer.svelte";
   import { tick, untrack } from "svelte";
@@ -63,6 +66,7 @@
     if (scenario.status === "processing") return;
     void $state.snapshot(scenario.sections);
     void $state.snapshot(scenario.maps);
+    void $state.snapshot(scenario.notes);
     void $state.snapshot(scenario.rules);
     void scenario.activeIndex;
     void scenario.source;
@@ -89,6 +93,16 @@
     renaming = false;
     const name = titleDraft.trim();
     if (name) scenario.sourceName = name;
+  }
+
+  // ── 윗줄 집합 고르기: 집합이 많거나 집합 목록을 접어 두었을 때 (복사 페이지와 같은 모양) ──
+  const sectionOptions = $derived(
+    scenario.sections.map((s, i) => ({ value: String(i), label: `${i + 1}. ${s.label}`, hint: `${s.blocks.length}줄` })),
+  );
+
+  function stepSection(step: 1 | -1) {
+    const next = scenario.activeIndex + step;
+    if (next >= 0 && next < scenario.sections.length) scenario.activeIndex = next;
   }
 
   /** 「새 시나리오」: 저장 안 된 변경이 있으면 먼저 묻는다. */
@@ -286,6 +300,18 @@
         {/if}
       </div>
 
+      <div class="section-nav">
+        {#if sectionOptions.length}
+          <button class="icon-btn" onclick={() => stepSection(-1)} disabled={scenario.activeIndex <= 0} title="이전 집합" aria-label="이전 집합">
+            <ChevronLeft size={16} />
+          </button>
+          <Select label="집합" size="sm" options={sectionOptions} value={String(scenario.activeIndex)} onchange={(v) => (scenario.activeIndex = Number(v))} />
+          <button class="icon-btn" onclick={() => stepSection(1)} disabled={scenario.activeIndex >= scenario.sections.length - 1} title="다음 집합" aria-label="다음 집합">
+            <ChevronRight size={16} />
+          </button>
+        {/if}
+      </div>
+
       <button class="btn primary" onclick={onopencopy} title="복사 페이지로 이동 (돌아올 때는 Esc)">
         <Play size={15} /> 복사 페이지
       </button>
@@ -417,9 +443,21 @@
     height: 100vh;
   }
 
+  .section-nav {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .section-nav :global(.trigger) {
+    max-width: 260px;
+    overflow: hidden;
+  }
+
   .topbar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto auto auto auto;
     gap: 14px;
     align-items: center;
     padding: 10px 16px;

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { BookOpen, Play, SquareTerminal, Waypoints } from "$lib/icons";
+  import { BookOpen, NotebookPen, Play, SquareTerminal, Waypoints } from "$lib/icons";
+  import NotesPage from "$lib/notes/NotesPage.svelte";
   import MapPage from "$lib/map/MapPage.svelte";
   import MacroBoard from "$lib/macros/MacroBoard.svelte";
   import { macros } from "$lib/macros/state.svelte";
@@ -19,6 +20,7 @@
     { id: "scenario", label: "시나리오 준비", icon: BookOpen },
     { id: "macros", label: "채팅 매크로", icon: SquareTerminal },
     { id: "map", label: "조사 맵", icon: Waypoints },
+    { id: "notes", label: "메모", icon: NotebookPen },
   ] as const;
   type Editor = (typeof editors)[number]["id"];
 
@@ -101,6 +103,10 @@
   <main class="main">
     <div class="page" hidden={editor !== "scenario"}>
       <ScenarioPrep active={!copying && editor === "scenario"} onopencopy={() => (copying = true)} />
+    </div>
+    <!-- 메모도 열어 둔 메모·커서·스크롤이 남도록 숨기기만 한다 -->
+    <div class="page" hidden={editor !== "notes"}>
+      <NotesPage />
     </div>
     {#if editor === "macros"}
       <MacroBoard />
