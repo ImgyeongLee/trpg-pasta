@@ -36,6 +36,13 @@ export interface GroupBlock extends BlockState {
   page: number | null;
 }
 
+/** 줄에 단 BGM: 유튜브 영상 하나와 GM 메모 (복사·내보내기에 들어가지 않음, → 014) */
+export interface Bgm {
+  /** 유튜브 영상 ID (11자) */
+  videoId: string;
+  memo?: string;
+}
+
 interface BlockState {
   id: number;
   /** 복사 화면에서 이미 붙여넣었는지 */
@@ -44,6 +51,8 @@ interface BlockState {
   note?: string;
   /** 대사의 화자 (GM용 메모 — 복사되지 않는다) */
   speaker?: string;
+  /** 이 줄(장면)에서 틀 BGM — 그림 줄에는 달지 않는다 */
+  bgm?: Bgm;
 }
 
 export type SentenceBlock = RawSentenceBlock & BlockState;
@@ -184,6 +193,8 @@ export interface SavedBlock {
   s?: string;
   im?: string;
   c?: string;
+  /** BGM: [영상 ID] 또는 [영상 ID, 메모] */
+  bg?: [string] | [string, string];
 }
 
 /** 최근 작업 목록에 보일 요약 */

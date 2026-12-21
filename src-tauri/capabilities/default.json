@@ -16,6 +16,12 @@
       "allow": [
         {
           "url": "https://docs.google.com/*"
+        },
+        {
+          "url": "https://norabox.app/import/trpg-pasta#*"
+        },
+        {
+          "url": "http://localhost:3000/import/trpg-pasta#*"
         }
       ]
     }

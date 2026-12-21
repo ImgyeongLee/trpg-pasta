@@ -7,6 +7,7 @@
     Group,
     Heading,
     MessageSquareQuote,
+    Music,
     Pilcrow,
     SquareSplitVertical,
     StickyNote,
@@ -16,6 +17,7 @@
   import { layout } from "$lib/layout.svelte";
   import Select from "$lib/ui/Select.svelte";
   import type { SelectOption } from "$lib/ui/select";
+  import BgmEditor from "../BgmEditor.svelte";
   import { focusBlock } from "../focus";
   import NoteEditor from "../NoteEditor.svelte";
   import SpeakerTag from "../SpeakerTag.svelte";
@@ -41,11 +43,16 @@
   let noteFocus = $state(false);
   const showNote = $derived(!!block && noteOpen);
 
-  // 줄을 옮기면 메모 칸은 그 줄에 메모가 있을 때만 남긴다.
+  /** BGM 칸: 달거나 고칠 때만 연다 (단 BGM은 편집기의 줄 아래에 보인다) */
+  let bgmOpen = $state(false);
+  const showBgm = $derived(!!block && block.type !== "image" && bgmOpen);
+
+  // 줄을 옮기면 메모·BGM 칸을 닫는다.
   $effect(() => {
     void block?.id;
     noteOpen = false;
     noteFocus = false;
+    bgmOpen = false;
   });
 
   // ⌘⇧M
@@ -120,6 +127,19 @@
     >
       <StickyNote size={14} /> 메모
     </button>
+    {#if block.type !== "image"}
+      <button
+        class="btn sm"
+        class:on={showBgm || !!block.bgm}
+        onclick={() => {
+          noteOpen = false;
+          bgmOpen = true;
+        }}
+        title="이 줄(장면)에서 틀 BGM — 유튜브 영상 링크와 메모 (복사되지 않음)"
+      >
+        <Music size={14} /> BGM
+      </button>
+    {/if}
     {#if lineNo > 1}
       <button class="btn sm" onclick={() => scenario.splitSectionAt(block.id)} title="이 줄부터 새 집합으로 나누기">
         <SquareSplitVertical size={14} /> 여기서 새 집합
@@ -153,6 +173,24 @@
     <ChevronUp size={16} />
   </button>
 </div>
+{/if}
+{#if block && showBgm}
+  {#key block.id}
+    <div class="note">
+      <BgmEditor
+        value={block.bgm}
+        autofocus
+        onsave={(bgm) => scenario.setBgm(block, bgm)}
+        ondone={(refocus) => {
+          bgmOpen = false;
+          if (refocus) focusBlock(block.id);
+        }}
+      />
+    </div>
+  {/key}
+{/if}
+{#if scenario.notice}
+  <p class="notice" role="status">{scenario.notice}</p>
 {/if}
 {#if block && showNote}
   <div class="note">
@@ -251,5 +289,14 @@
     padding: 0 16px 8px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
+  }
+
+  .notice {
+    margin: 0;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
   }
 </style>

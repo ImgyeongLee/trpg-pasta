@@ -40,10 +40,12 @@ src/
     quotes.ts         대사 바깥 따옴표 떼기 (복사 페이지 「따옴표 빼고 복사」)
     pdf.ts, pdf.worker.ts, pdf-layout.ts, stream-polyfill.ts   PDF 읽기·그림 잘라내기
     gdocs.ts          구글 문서 가져오기
+    bgm.ts            줄 BGM: 유튜브 링크 → 영상 ID(`parseVideoId`), 집합 → 줄 순서로 모으기(`collectBgm`), Norabox 가져오기 주소 만들기(`noraboxImportUrl`)
     ScenarioPrep.svelte  편집 페이지 (윗줄, 줄 찾기 칩, 집합 목록, 이름 치환 패널, 원본 보기)
     editor/           CodeMirror 편집기 (SectionEditor, lines, decorations, LineBar, GroupCard, api)
     viewer/           원본 보기 (PdfViewer, GdocViewer, TextViewer, match, sync)
     TagPicker, CopyRow, NoteEditor, SpeakerTag, ImageView, SectionList, RulesPanel, ExportMenu, ImportPanel
+    BgmEditor, BgmNote, NoraboxButton   줄 BGM 달기 칸, 줄 아래 BGM 칸(복사 카드·그룹 카드 공통), 「브금방 만들기」
   lib/play/           복사 페이지 (CopyPage, ScenarioCopyPanel: 카드 키(`블록 id` 또는 펼친 그룹의 `블록 id:줄`)로 고르고, 집합마다 보던 위치를 모듈 변수에 기억, GroupList). 그룹 펼침·줄 복사 표시는 `scenario.expandedGroups`·`usedLines` (실행 중만)
   lib/macros/         채팅 매크로 (state, template, MacroBoard, MacroList, MacroCard)
   lib/notes/          GM 메모 (types, format: 팔레트·HTML 정리·세이브 변환, notes.svelte: 추가·지우기·열어 둔 메모와 읽기/편집 상태(noteView), RichEditor: contenteditable + execCommand, NotesBoard: 스티커 카드형/목록형 + 열린 메모(읽기 화면 ↔ 「편집하기」), NotesPage). 메모 데이터는 `scenario.notes`. 글자색은 `<font color="팔레트 hex">`, 형광펜은 `background-color`로 저장하고 `app.css`의 전역 `.rich-content` 규칙이 `--ink-*`·`--hl-*` 토큰으로 테마 색을 입힘 (편집기·읽기 화면·카드 미리보기 공통)
@@ -59,7 +61,7 @@ Block =
   | SentenceBlock { type: "sentence", text, kind: "narration" | "dialogue" | "heading", hasEllipsis, warnings, page }
   | ImageBlock    { type: "image", imageId, caption, page }
   | GroupBlock    { type: "group", text /* 여러 줄 */, title?, tag?, page }
-// 모든 블록 공통: id, used(복사함), note?(GM 메모), speaker?(화자)
+// 모든 블록 공통: id, used(복사함), note?(GM 메모), speaker?(화자), bgm?: { videoId /* 유튜브 11자 */, memo? }  (그림 줄에는 없음)
 
 GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사·내보내기 제외 */ }
 ```
@@ -103,7 +105,7 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 ### 세이브 형식 (`SaveFile`, version 1)
 
 `format`, `version`, `name`, `savedAt`, `source`(텍스트 원문 / PDF 지문 SHA-256·크기), `options`, `stats`, `rules`, `activeIndex`, `crops`(그림 id → [쪽, x, y, w, h]), `sections`, `notes`(GM 메모, 없으면 메모 없음: `i`·`t` 제목·`h` 정리된 HTML·`u` 고친 때·`c` 색(노랑이면 생략). 열 때 `sanitize`로 다시 정리), `maps`(조사 맵, 없으면 맵 없음: `i`·`n`, `nodes`[`i`, `k` p 장소/o 조사 대상, `n`, `x`, `y`, `d` 서술, `c` 판정[`i`, `s` 기능, `ok`, `ng`], `m` GM 메모], `e` 선 [from, to]. 내용은 `x` 직접 쓴 글(연결이면 그때의 사본) / `b` 연결한 블록 [집합 번호, 블록 번호]), `tags`(쓰인 만든 태그: `id`·`name`·`color`, 모아보기를 켰으면 `collect: true` — 없으면 꺼짐으로 읽으므로 예전 세이브도 그대로 열림).
-블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `f` 그룹 접힘(접혔을 때만 1), `im` 그림 id, `c` 그림 설명.
+블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `f` 그룹 접힘(접혔을 때만 1), `im` 그림 id, `c` 그림 설명, `bg` BGM(`[영상 ID]` 또는 `[영상 ID, 메모]`, 없으면 BGM 없음 — 예전 세이브도 그대로 열림).
 
 **호환 규칙** (`unpackBlocks`): 예전 `t: "h"`(핸드아웃) → `핸드아웃` 태그 그룹, 예전 `k: "g"`(GM 정보 줄) → 이어진 줄끼리 `GM 정보` 태그 그룹. 형식을 바꾸면 여기에 규칙을 더한다.
 
@@ -118,7 +120,13 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 | `save_session`, `list_sessions`, `load_session`, `delete_session`, `export_session`, `decode_session` | 세이브 (본문은 raw 바이너리 IPC)                                    |
 | `fetch_google_doc`, `fetch_google_doc_pdf`                                                            | 구글 문서 공개 링크 → 텍스트 / PDF 바이트                           |
 
-권한은 `src-tauri/capabilities/default.json` (클립보드 쓰기, 창 항상 위, 창 닫기, `https://docs.google.com/*` 열기).
+권한은 `src-tauri/capabilities/default.json` (클립보드 쓰기, 창 항상 위, 창 닫기, `https://docs.google.com/*` 열기, Norabox 가져오기 페이지 `https://norabox.app/import/trpg-pasta#*` 열기 — 개발용 `http://localhost:3000/import/trpg-pasta#*`).
+
+### Norabox 연동 (014)
+
+앱은 Norabox와 직접 통신하지 않는다. 「브금방 만들기」는 기본 브라우저로 `https://norabox.app/import/trpg-pasta#v1.<데이터>` 를 열 뿐이다.
+`<데이터>` = `{"s": [[영상 ID, 메모], …]}` (1~100곡, 메모는 「집합 이름 · BGM 메모」) → `deflate-raw` 압축 → base64url(패딩 없음).
+`#` 뒤는 서버로 전송되지 않는다. 방은 Norabox에서 로그인한 회원이 직접 눌러 만든다 (헌법 4장 예외).
 
 ## 개발 환경 주의
 

@@ -4,9 +4,11 @@ import { packMaps, unpackMaps } from "$lib/map/save";
 import type { InvMap, MapContent } from "$lib/map/types";
 import { packNotes, unpackNotes } from "$lib/notes/format";
 import type { GmNote } from "$lib/notes/types";
+import { readBgm } from "./bgm";
 import { extractPage, openPdf, recropImages, sha256 } from "./pdf";
 import { GM_TAG, isSecret, tags } from "./tags.svelte";
 import type {
+  Bgm,
   Block,
   Crop,
   SaveFile,
@@ -26,7 +28,7 @@ import type {
   SubstitutionRule,
 } from "./types";
 
-export type Filter = "all" | "dialogue" | "gm" | "warning" | "image" | "group" | "note";
+export type Filter = "all" | "dialogue" | "gm" | "warning" | "image" | "group" | "note" | "bgm";
 export type Status = "idle" | "processing" | "done" | "cancelled" | "error";
 
 const OPTIONS_KEY = "trpg.scenario.options";
@@ -116,11 +118,12 @@ function packBlock(b: Block): SavedBlock {
   if (b.used) o.u = 1;
   if (b.note) o.n = b.note;
   if (b.speaker) o.s = b.speaker;
+  if (b.bgm) o.bg = b.bgm.memo ? [b.bgm.videoId, b.bgm.memo] : [b.bgm.videoId];
   return o;
 }
 
 function unpackBlock(o: SavedBlock): Block {
-  const common = { id: nextId(), page: o.p ?? null, used: !!o.u, note: o.n, speaker: o.s };
+  const common = { id: nextId(), page: o.p ?? null, used: !!o.u, note: o.n, speaker: o.s, bgm: readBgm(o.bg) };
   if (o.t === "i") return { type: "image", imageId: o.im ?? null, caption: o.c ?? null, ...common };
   if (o.t === "g" || o.t === "h") return { type: "group", text: o.x ?? "", title: o.ti, tag: o.t === "h" ? "handout" : o.tg, collapsed: o.f ? true : undefined, ...common };
   const text = o.x ?? "";
@@ -290,6 +293,9 @@ class ScenarioState {
   notes = $state<GmNote[]>([]);
 
   canUndo = $state(false);
+  /** 잠깐 보이는 안내 한 줄 (예: 줄을 합치며 BGM이 빠졌을 때). 몇 초 뒤 사라진다 */
+  notice = $state<string | null>(null);
+  #noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 
   /** 잘라낸 그림 (blob URL). 세이브를 열고 원본 PDF를 다시 연결하면 채워지므로 반응형으로 둔다. */
@@ -785,6 +791,7 @@ class ScenarioState {
     this.setText(prev, prev.text + joiner + block.text);
     if (block.note) prev.note = prev.note ? `${prev.note}\n${block.note}` : block.note;
     prev.speaker ??= block.speaker;
+    this.#keepOneBgm(prev, [block]);
     loc.section.blocks.splice(loc.index, 1);
     return { id: prev.id, caret: caret + joiner.length };
   }
@@ -848,6 +855,7 @@ class ScenarioState {
       used: false,
       note: notes.length ? notes.join("\n") : undefined,
     };
+    this.#keepOneBgm(created, chosen);
     const at = section.blocks.indexOf(chosen[0]);
     const gone = new Set<Block>(chosen);
     const rest = section.blocks.filter((b) => !gone.has(b));
@@ -895,12 +903,38 @@ class ScenarioState {
     const lines = block.text.split("\n").map((t) => t.trim()).filter(Boolean);
     const created = (lines.length ? lines : [""]).map((text) => makeSentence(nextId(), text, block.page));
     created[0].note = block.note;
+    created[0].bgm = block.bgm;
     loc.section.blocks.splice(loc.index, 1, ...created);
     return created[0].id;
   }
 
   setNote(block: Block, note: string | undefined) {
     block.note = note;
+  }
+
+  /** 줄에 BGM을 달거나 고치거나 뗀다 (집합 되돌리기로 돌아온다) */
+  setBgm(block: Block, bgm: Bgm | undefined) {
+    if (block.type === "image") return;
+    const loc = this.#locate(block.id);
+    if (loc) this.#snapshot(loc.section);
+    block.bgm = bgm;
+  }
+
+  /**
+   * 여러 줄이 한 줄(카드)로 합쳐질 때: BGM은 하나만 남긴다 — 이미 있으면 그대로, 없으면 합쳐지는 줄의 첫 BGM.
+   * 남기지 못한 BGM이 있으면 알린다 (되돌리면 돌아온다).
+   */
+  #keepOneBgm(into: Block, from: Block[]) {
+    const extra = from.filter((b) => b !== into && b.bgm && b.bgm !== into.bgm);
+    if (!into.bgm) into.bgm = extra.shift()?.bgm;
+    if (extra.length) this.notify("합친 줄에는 BGM이 하나만 남아요. 빠진 BGM은 되돌리기로 돌아와요.");
+  }
+
+  /** 잠깐 보이는 안내 */
+  notify(text: string) {
+    this.notice = text;
+    clearTimeout(this.#noticeTimer);
+    this.#noticeTimer = setTimeout(() => (this.notice = null), 5000);
   }
 
   setSpeaker(block: Block, speaker: string | undefined) {
@@ -956,5 +990,7 @@ export function matchesFilter(block: Block, filter: Filter): boolean {
       return block.type === "sentence" && block.warnings.length > 0;
     case "note":
       return !!block.note;
+    case "bgm":
+      return !!block.bgm;
   }
 }

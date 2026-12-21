@@ -33,6 +33,7 @@
   import SourceViewer from "./viewer/SourceViewer.svelte";
   import { tick, untrack } from "svelte";
   import ExportMenu from "./ExportMenu.svelte";
+  import NoraboxButton from "./NoraboxButton.svelte";
   import { askUnsaved, sessions, timeAgo } from "./session.svelte";
   import ImportPanel from "./ImportPanel.svelte";
   import { editor } from "./editor/api.svelte";
@@ -200,6 +201,7 @@
     { id: "image", label: "그림" },
     { id: "group", label: "그룹" },
     { id: "note", label: "메모" },
+    { id: "bgm", label: "BGM" },
   ];
 
   const counts = $derived.by(() => {
@@ -327,6 +329,7 @@
         {sessions.dirty ? "저장" : "저장됨"}
       </button>
       <ExportMenu />
+      <NoraboxButton />
       <button class="btn sm ghost" onclick={newScenario} title="이 시나리오를 닫고 새로 불러오기 (저장 안 된 변경이 있으면 먼저 물어봅니다)">
         <RotateCcw size={14} /> 새 시나리오
       </button>
@@ -457,7 +460,10 @@
 
   .topbar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto auto auto auto;
+    /* 패널 버튼·제목 다음의 버튼들은 개수와 상관없이 한 줄에 (버튼을 더해도 다음 줄로 밀리지 않게) */
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
     gap: 14px;
     align-items: center;
     padding: 10px 16px;

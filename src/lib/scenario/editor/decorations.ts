@@ -5,14 +5,16 @@ import { EditorState, Facet, StateEffect, StateField, type Extension, type Range
 import { Decoration, type DecorationSet, EditorView, GutterMarker, WidgetType, gutter } from "@codemirror/view";
 import { mount, unmount } from "svelte";
 import ImageView from "../ImageView.svelte";
-import type { GroupBlock, ImageBlock, SentenceKind, Warning } from "../types";
+import { shortLink } from "../bgm";
+import type { Bgm, GroupBlock, ImageBlock, SentenceKind, Warning } from "../types";
 import GroupCard from "./GroupCard.svelte";
-import { stickyNote, triangleAlert, userRound } from "./icons";
+import { music, stickyNote, triangleAlert, userRound } from "./icons";
 import { isObjectLine, lineIds, setLineIds } from "./lines";
 
 export interface LineMeta {
   kind: SentenceKind | "image" | "group";
   note?: string;
+  bgm?: Bgm;
   speaker?: string;
   warnings: Warning[];
   /** 이름 치환 결과 (원문과 다를 때만) */
@@ -106,6 +108,30 @@ class BelowWidget extends WidgetType {
     const span = document.createElement("span");
     span.textContent = this.text;
     el.append(span);
+    return el;
+  }
+}
+
+/** 줄 아래 BGM 칸: 메모와 짧은 링크 (복사되지 않음) */
+class BgmWidget extends WidgetType {
+  constructor(readonly bgm: Bgm) {
+    super();
+  }
+  eq(other: BgmWidget) {
+    return other.bgm.videoId === this.bgm.videoId && other.bgm.memo === this.bgm.memo;
+  }
+  toDOM() {
+    const el = document.createElement("div");
+    el.className = "cm-bgm";
+    el.title = "BGM (복사되지 않음)";
+    el.innerHTML = music();
+    const label = document.createElement("b");
+    label.textContent = "BGM";
+    const memo = document.createElement("span");
+    memo.textContent = this.bgm.memo ?? "";
+    const link = document.createElement("small");
+    link.textContent = shortLink(this.bgm.videoId);
+    el.append(label, memo, link);
     return el;
   }
 }
@@ -208,7 +234,8 @@ function build(state: EditorState): DecorationSet {
     }
     if (m.speaker) ranges.push(Decoration.widget({ widget: new SpeakerWidget(m.speaker), side: 1 }).range(line.to));
     if (m.preview) ranges.push(Decoration.widget({ widget: new BelowWidget("preview", m.preview), side: 2, block: true }).range(line.to));
-    if (m.note) ranges.push(Decoration.widget({ widget: new BelowWidget("note", m.note), side: 3, block: true }).range(line.to));
+    if (m.bgm) ranges.push(Decoration.widget({ widget: new BgmWidget(m.bgm), side: 3, block: true }).range(line.to));
+    if (m.note) ranges.push(Decoration.widget({ widget: new BelowWidget("note", m.note), side: 4, block: true }).range(line.to));
   }
   return Decoration.set(ranges, true);
 }
@@ -340,6 +367,21 @@ export const editorTheme = EditorView.theme({
     whiteSpace: "pre-wrap",
   },
   ".cm-note span": { color: "var(--text)", opacity: "0.85" },
+  ".cm-bgm": {
+    display: "flex",
+    gap: "6px",
+    alignItems: "baseline",
+    margin: "0 16px 4px 13px",
+    padding: "3px 8px",
+    borderLeft: "3px solid var(--accent)",
+    borderRadius: "0 6px 6px 0",
+    backgroundColor: "var(--accent-soft)",
+    color: "var(--accent)",
+    fontSize: "13px",
+  },
+  ".cm-bgm b": { fontWeight: "700", fontSize: "11px" },
+  ".cm-bgm span": { color: "var(--text)", opacity: "0.85", whiteSpace: "pre-wrap", minWidth: "0" },
+  ".cm-bgm small": { marginLeft: "auto", color: "var(--text-muted)", fontSize: "11px", whiteSpace: "nowrap" },
   ".cm-preview": { margin: "-2px 16px 4px 16px", color: "var(--accent)", fontSize: "13px" },
   ".cm-image": { padding: "6px 16px 6px 13px" },
   ".cm-group": { padding: "6px 16px 6px 13px" },

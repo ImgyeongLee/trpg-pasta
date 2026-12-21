@@ -47,6 +47,7 @@
     return {
       kind: b.kind,
       note: b.note,
+      bgm: b.bgm,
       speaker: b.speaker,
       warnings: b.warnings,
       preview: sub && sub !== b.text ? sub : undefined,
@@ -62,10 +63,13 @@
       if (tr.docChanged) for (const [from, into] of mergedInto(tr.startState.field(lineIds), tr.state.field(lineIds), tr)) merges.set(from, into);
     }
     const next: Block[] = [];
+    /** 묻어 둔 줄이 되살아난 것 (합치기·지우기를 ⌘Z로 되돌림) */
+    const revived: Block[] = [];
     let page: number | null = null;
     ids.forEach((id, i) => {
       const text = doc.line(i + 1).text;
       let block = index.get(id) ?? grave.get(id);
+      if (block && !index.has(id)) revived.push(block);
       grave.delete(id);
       if (!block) block = makeSentence(id, text, page);
       else if (block.type === "sentence" && block.text !== text) scenario.setText(block, text);
@@ -79,7 +83,17 @@
       // 윗줄에 합쳐진 줄: 메모를 옮긴다.
       const into = byId.get(merges.get(block.id) ?? -1);
       if (into && block.note) into.note = into.note ? `${into.note}\n${block.note}` : block.note;
+      // BGM은 하나만: 윗줄에 없으면 옮기고, 있으면 빠졌다고 알린다. 묻는 줄에도 그대로 남겨 되돌리면 돌아온다.
+      if (into && block.bgm && into.bgm !== block.bgm) {
+        if (!into.bgm) into.bgm = block.bgm;
+        else scenario.notify("합친 줄에는 BGM이 하나만 남아요. 빠진 BGM은 ⌘Z로 돌아와요.");
+      }
       bury(block);
+    }
+    // 되살아난 줄의 BGM이 합칠 때 윗줄로 옮겨 갔다면 윗줄에서 거둔다 (같은 BGM이 두 번 생기지 않게).
+    for (const back of revived) {
+      if (!back.bgm) continue;
+      for (const b of next) if (b !== back && b.bgm === back.bgm) b.bgm = undefined;
     }
     section.blocks = next;
     reindex();
@@ -251,6 +265,7 @@
   $effect(() => {
     for (const b of section.blocks) {
       void b.note;
+      void b.bgm;
       if (b.type === "group") void b.collapsed; // 접으면 카드 높이가 바뀐다
       if (b.type === "sentence") {
         void b.kind;

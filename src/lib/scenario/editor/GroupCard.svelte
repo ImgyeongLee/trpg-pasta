@@ -7,6 +7,7 @@
   import { focusBlock } from "../focus";
   import { scenario } from "../state.svelte";
   import { isSecret, tags } from "../tags.svelte";
+  import BgmNote from "../BgmNote.svelte";
   import GroupFold, { foldPreview } from "../GroupFold.svelte";
   import TagPicker from "../TagPicker.svelte";
   import type { GroupBlock } from "../types";
@@ -118,6 +119,9 @@
       }
     }}
   ></textarea>
+  {/if}
+  {#if block.bgm && !block.collapsed}
+    <BgmNote bgm={block.bgm} />
   {/if}
   {#if block.note && !block.collapsed}
     <div class="note" title="GM 메모 (복사되지 않음)"><StickyNote size={12} /><span>{block.note}</span></div>

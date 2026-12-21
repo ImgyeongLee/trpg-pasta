@@ -4,6 +4,7 @@
   import { copyImage, copyText } from "$lib/clipboard";
   import { BookKey, Check, Copy, Group, Rows3, StickyNote, TriangleAlert, UserRound } from "$lib/icons";
   import { layout } from "$lib/layout.svelte";
+  import BgmNote from "./BgmNote.svelte";
   import GroupFold, { foldPreview } from "./GroupFold.svelte";
   import ImageView from "./ImageView.svelte";
   import { unquote } from "./quotes";
@@ -123,6 +124,9 @@
       <p>{text}</p>
     {:else}
       <ImageView {block} compact zoomOnClick={false} />
+    {/if}
+    {#if block.bgm && !preview}
+      <BgmNote bgm={block.bgm} inset="6px 0 0" />
     {/if}
     {#if block.note && !preview}
       <div class="note" title="GM 메모 — 복사되지 않습니다"><StickyNote size={12} /><span>{block.note}</span></div>

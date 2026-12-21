@@ -50,6 +50,7 @@ export { default as Merge } from "@lucide/svelte/icons/merge";
 export { default as MessageSquareQuote } from "@lucide/svelte/icons/message-square-quote";
 export { default as Monitor } from "@lucide/svelte/icons/monitor";
 export { default as Moon } from "@lucide/svelte/icons/moon";
+export { default as Music } from "@lucide/svelte/icons/music";
 export { default as Network } from "@lucide/svelte/icons/network";
 export { default as NotebookPen } from "@lucide/svelte/icons/notebook-pen";
 export { default as Palette } from "@lucide/svelte/icons/palette";
