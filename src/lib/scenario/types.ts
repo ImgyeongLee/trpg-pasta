@@ -31,6 +31,8 @@ export interface GroupBlock extends BlockState {
   title?: string;
   /** 태그 id (핸드아웃·성공 판정·실패 판정 또는 사람이 만든 태그) */
   tag?: string;
+  /** 카드를 접어 머리와 첫 줄만 보이는지 (편집기·복사 페이지·매크로 모음이 함께 쓴다) */
+  collapsed?: boolean;
   page: number | null;
 }
 
@@ -167,12 +169,13 @@ export interface SavedSection {
   b: SavedBlock[];
 }
 
-/** 블록 (기본값은 생략): t 종류(s 문장/i 그림/g 그룹, 예전 h는 핸드아웃 태그 그룹), x 문장, ti 그룹 제목, tg 그룹 태그, k 대사(d)·제목(h) (예전 세이브의 g는 GM 정보 — 열 때 GM 정보 그룹으로 바뀜), w 경고, p 쪽, u 복사함, n 메모, s 화자, im 그림 id, c 그림 설명 */
+/** 블록 (기본값은 생략): t 종류(s 문장/i 그림/g 그룹, 예전 h는 핸드아웃 태그 그룹), x 문장, ti 그룹 제목, tg 그룹 태그, f 그룹 접힘, k 대사(d)·제목(h) (예전 세이브의 g는 GM 정보 — 열 때 GM 정보 그룹으로 바뀜), w 경고, p 쪽, u 복사함, n 메모, s 화자, im 그림 id, c 그림 설명 */
 export interface SavedBlock {
   t: "s" | "i" | "g" | "h";
   x?: string;
   ti?: string;
   tg?: string;
+  f?: 1;
   k?: "d" | "h" | "g";
   w?: Warning[];
   p?: number;

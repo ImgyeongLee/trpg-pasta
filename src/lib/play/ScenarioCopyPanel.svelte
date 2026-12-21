@@ -9,6 +9,7 @@
   import { ChevronLeft, ChevronRight, Copy, Group, LoaderCircle, RotateCcw } from "$lib/icons";
   import { layout } from "$lib/layout.svelte";
   import CopyRow from "$lib/scenario/CopyRow.svelte";
+  import GroupFold from "$lib/scenario/GroupFold.svelte";
   import { scenario } from "$lib/scenario/state.svelte";
   import { isSecret, tags } from "$lib/scenario/tags.svelte";
   import Select from "$lib/ui/Select.svelte";
@@ -29,7 +30,8 @@
   const rows = $derived.by(() => {
     const out: Row[] = [];
     (scenario.active?.blocks ?? []).forEach((block, index) => {
-      if (block.type === "group" && !isSecret(block) && scenario.expandedGroups.has(block.id)) {
+      // 접은 그룹은 「한 줄씩」이어도 카드 하나로 보인다 (펴면 다시 한 줄씩).
+      if (block.type === "group" && !isSecret(block) && !block.collapsed && scenario.expandedGroups.has(block.id)) {
         const count = scenario.finalText(block).split("\n").length;
         for (let line = 0; line < count; line++) out.push({ key: `${block.id}:${line}`, block, index, line });
       } else {
@@ -61,6 +63,14 @@
     else scenario.expandedGroups.delete(group.id);
     if (wasSelected) selectedKey = on ? `${group.id}:0` : String(group.id);
   }
+
+  // 그룹을 접거나 펴서 고른 카드가 사라지면 같은 그룹의 첫 카드(접은 카드 / 첫 줄)를 고른다.
+  $effect(() => {
+    const key = selectedKey;
+    if (key === null || rows.some((r) => r.key === key)) return;
+    const replacement = firstKey(Number(key.split(":")[0]));
+    if (replacement !== null) selectedKey = replacement;
+  });
 
   /** 지금 화면에 그려진 집합 id (집합이 바뀐 것을 알아채는 데만 쓰므로 반응형이 아니다) */
   let shownId: number | null = null;
@@ -112,8 +122,10 @@
   function onWindowKeydown(e: KeyboardEvent) {
     if (!active || e.defaultPrevented) return;
     const target = e.target as HTMLElement;
-    // 매크로 입력칸·드롭다운 등에서는 키를 가로채지 않는다.
-    if (target.closest("input, textarea, [role=listbox], .macro-panel")) return;
+    // 매크로 입력칸·드롭다운 등에서는 키를 가로채지 않는다. (카드 목록 자체도 listbox라, 누른 카드에 포커스가 있을 때는 그대로 처리한다)
+    if (target.closest("input, textarea, .macro-panel")) return;
+    const box = target.closest("[role=listbox]");
+    if (box && box !== list) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       selectRelative(1);
@@ -175,7 +187,7 @@
     {#each rows as { key, block, index, line }, i (key)}
       {#if line === 0 && block.type === "group"}
         <div class="group-head" style:--tag={tags.get(block.tag)?.color}>
-          <span class="group-name"><Group size={12} /> {scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""} · 한 줄씩</span>
+          <span class="group-name"><GroupFold {block} /><Group size={12} /> {scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""} · 한 줄씩</span>
           <button class="btn sm" onclick={() => setExpanded(block, false)} title="다시 카드 하나로 합쳐 한 번에 복사합니다">덩어리로</button>
         </div>
       {/if}

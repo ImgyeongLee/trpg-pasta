@@ -7,6 +7,7 @@
   import { focusBlock } from "../focus";
   import { scenario } from "../state.svelte";
   import { isSecret, tags } from "../tags.svelte";
+  import GroupFold, { foldPreview } from "../GroupFold.svelte";
   import TagPicker from "../TagPicker.svelte";
   import type { GroupBlock } from "../types";
 
@@ -29,14 +30,26 @@
     focusBlock(id, 0);
   }
 
+  const preview = $derived(block.collapsed ? foldPreview(block.text) : null);
+
+  /** 접힌 카드의 미리보기를 누르면 펼치고 글자 칸 맨 앞으로 */
+  async function expand() {
+    scenario.setGroupCollapsed(block, false);
+    onselect();
+    await tick();
+    textarea?.focus();
+    textarea?.setSelectionRange(0, 0);
+  }
+
   function unwrap() {
     const id = scenario.unwrapGroup(block);
     if (id !== null) focusBlock(id);
   }
 </script>
 
-<div class="group" class:tagged={!!color} style:--tag={color}>
+<div class="group" class:tagged={!!color} class:collapsed={block.collapsed} style:--tag={color}>
   <header>
+    <GroupFold {block} />
     <span class="label">
       <Group size={13} /> {scenario.groupLabels.get(block.id) ?? "그룹"}
       {#if isSecret(block)}<span class="secret">복사 안 됨</span>{/if}
@@ -58,6 +71,7 @@
         }
       }}
     />
+    {#if !block.collapsed}
     <button
       class="btn sm"
       onmousedown={(e) => e.preventDefault()}
@@ -67,10 +81,17 @@
     >
       <Scissors size={13} /> 나누기
     </button>
+    {/if}
     <button class="btn sm" onclick={unwrap} title="그룹을 풀어 다시 한 줄씩 카드로">
       <Ungroup size={13} /> 줄로 풀기
     </button>
   </header>
+  {#if preview}
+    <button class="preview" onclick={expand} title="눌러서 펼치기">
+      <span class="first">{preview.first || "(빈 그룹)"}</span>
+      {#if preview.more}<span class="more">외 {preview.more}줄</span>{/if}
+    </button>
+  {:else}
   <textarea
     bind:this={textarea}
     use:autosize={block.text}
@@ -97,7 +118,8 @@
       }
     }}
   ></textarea>
-  {#if block.note}
+  {/if}
+  {#if block.note && !block.collapsed}
     <div class="note" title="GM 메모 (복사되지 않음)"><StickyNote size={12} /><span>{block.note}</span></div>
   {/if}
 </div>
@@ -124,7 +146,47 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 8px 0 10px;
+    padding: 6px 8px 0 6px;
+    color: var(--text-muted);
+  }
+
+  .tagged header {
+    color: color-mix(in srgb, var(--tag) 60%, var(--text));
+  }
+
+  /* 접힌 카드: 첫 줄만 한 줄로, 남은 줄 수와 함께 */
+  .preview {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 4px 12px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.6;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .first {
+    overflow: hidden;
+    min-width: 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.8;
+  }
+
+  .more {
+    flex: none;
+    color: var(--text-faint);
+    font-size: 12px;
+  }
+
+  .preview:hover .first {
+    opacity: 1;
   }
 
   .label {

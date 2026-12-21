@@ -107,6 +107,7 @@ function packBlock(b: Block): SavedBlock {
     o.x = b.text;
     if (b.title) o.ti = b.title;
     if (b.tag) o.tg = b.tag;
+    if (b.collapsed) o.f = 1;
   } else {
     if (b.imageId) o.im = b.imageId;
     if (b.caption) o.c = b.caption;
@@ -121,7 +122,7 @@ function packBlock(b: Block): SavedBlock {
 function unpackBlock(o: SavedBlock): Block {
   const common = { id: nextId(), page: o.p ?? null, used: !!o.u, note: o.n, speaker: o.s };
   if (o.t === "i") return { type: "image", imageId: o.im ?? null, caption: o.c ?? null, ...common };
-  if (o.t === "g" || o.t === "h") return { type: "group", text: o.x ?? "", title: o.ti, tag: o.t === "h" ? "handout" : o.tg, ...common };
+  if (o.t === "g" || o.t === "h") return { type: "group", text: o.x ?? "", title: o.ti, tag: o.t === "h" ? "handout" : o.tg, collapsed: o.f ? true : undefined, ...common };
   const text = o.x ?? "";
   return {
     type: "sentence",
@@ -865,6 +866,11 @@ class ScenarioState {
 
   setGroupTag(block: GroupBlock, tag: string | undefined) {
     block.tag = tag;
+  }
+
+  /** 그룹 카드를 접거나 편다 (보기 상태라 「집합 되돌리기」에는 남기지 않는다) */
+  setGroupCollapsed(block: GroupBlock, collapsed: boolean) {
+    block.collapsed = collapsed || undefined;
   }
 
   /** 그룹을 at 글자 위치에서 두 카드로 나눈다 (태그는 둘 다 같다). 새 카드의 id를 돌려준다. */

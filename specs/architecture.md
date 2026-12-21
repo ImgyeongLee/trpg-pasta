@@ -71,7 +71,7 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 ## 편집기 모델 (CodeMirror)
 
 - 집합 하나 = 편집기 하나. **문서의 한 줄 = 블록 하나.** `lines.ts`의 `lineIds` StateField가 줄마다 블록 id를 들고, 변경이 생기면 줄 시작 위치를 따라 옮긴다 (줄을 합치면 아래 블록이 위에 흡수되고 메모가 옮겨진다).
-- 그림·그룹 줄은 문서에서 자리표시 글자 하나(`IMAGE_CHAR` U+FFFC, `GROUP_CHAR` U+E000)이고, `decorations.ts`가 그 줄을 Svelte 컴포넌트(ImageView, GroupCard)를 띄운 블록 위젯으로 바꾼다. `protectImages`가 그 줄에 글자가 섞이거나 이웃 줄과 합쳐지는 것을 막는다.
+- 그림·그룹 줄은 문서에서 자리표시 글자 하나(`IMAGE_CHAR` U+FFFC, `GROUP_CHAR` U+E000)이고, `decorations.ts`가 그 줄을 Svelte 컴포넌트(ImageView, GroupCard)를 띄운 블록 위젯으로 바꾼다. `protectImages`가 그 줄에 글자가 섞이거나 이웃 줄과 합쳐지는 것을 막는다. 그룹 위젯은 접힘 상태가 바뀌면 다른 위젯으로 비교되지만(`eq`) `updateDOM`으로 카드는 그대로 두어, 편집기가 줄 높이만 다시 잰다. 접기 버튼·미리보기는 `GroupFold.svelte`(편집기·복사 페이지·매크로 모음 공용).
 - 줄 정보(종류·메모·화자·경고)는 편집기 밖(Svelte 상태)에 있고, `lineMeta` facet으로 읽어 `refreshMeta` 효과로 다시 그린다.
 - 편집기 밖에서 블록이 바뀌면(집합 나누기·그룹 묶기·되돌리기·세이브 열기) 서명을 비교해 편집기 상태를 다시 만든다.
 - 편집기 밖에서 편집기를 움직일 때는 `editor/api.svelte.ts`의 `editor.handle`(focus, jumpNext, deleteLines, selectAll)과 `focus.ts`의 `focusBlock`을 쓴다.
@@ -103,7 +103,7 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 ### 세이브 형식 (`SaveFile`, version 1)
 
 `format`, `version`, `name`, `savedAt`, `source`(텍스트 원문 / PDF 지문 SHA-256·크기), `options`, `stats`, `rules`, `activeIndex`, `crops`(그림 id → [쪽, x, y, w, h]), `sections`, `notes`(GM 메모, 없으면 메모 없음: `i`·`t` 제목·`h` 정리된 HTML·`u` 고친 때·`c` 색(노랑이면 생략). 열 때 `sanitize`로 다시 정리), `maps`(조사 맵, 없으면 맵 없음: `i`·`n`, `nodes`[`i`, `k` p 장소/o 조사 대상, `n`, `x`, `y`, `d` 서술, `c` 판정[`i`, `s` 기능, `ok`, `ng`], `m` GM 메모], `e` 선 [from, to]. 내용은 `x` 직접 쓴 글(연결이면 그때의 사본) / `b` 연결한 블록 [집합 번호, 블록 번호]), `tags`(쓰인 만든 태그: `id`·`name`·`color`, 모아보기를 켰으면 `collect: true` — 없으면 꺼짐으로 읽으므로 예전 세이브도 그대로 열림).
-블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `im` 그림 id, `c` 그림 설명.
+블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `f` 그룹 접힘(접혔을 때만 1), `im` 그림 id, `c` 그림 설명.
 
 **호환 규칙** (`unpackBlocks`): 예전 `t: "h"`(핸드아웃) → `핸드아웃` 태그 그룹, 예전 `k: "g"`(GM 정보 줄) → 이어진 줄끼리 `GM 정보` 태그 그룹. 형식을 바꾸면 여기에 규칙을 더한다.
 

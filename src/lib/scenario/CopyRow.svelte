@@ -4,6 +4,7 @@
   import { copyImage, copyText } from "$lib/clipboard";
   import { BookKey, Check, Copy, Group, Rows3, StickyNote, TriangleAlert, UserRound } from "$lib/icons";
   import { layout } from "$lib/layout.svelte";
+  import GroupFold, { foldPreview } from "./GroupFold.svelte";
   import ImageView from "./ImageView.svelte";
   import { unquote } from "./quotes";
   import { scenario } from "./state.svelte";
@@ -41,6 +42,8 @@
   const used = $derived(line === undefined ? block.used : scenario.usedLines.has(key));
   /** 클립보드에 넣을 글: 「따옴표 빼고 복사」가 켜져 있으면 대사의 바깥 따옴표를 뗀다 (카드에는 그대로 보인다) */
   const copiedText = $derived(layout.copyUnquote && block.type === "sentence" && block.kind === "dialogue" ? unquote(text) : text);
+  /** 접힌 그룹 카드: 머리와 첫 줄만 보인다 (누르면 여전히 전체가 복사된다) */
+  const preview = $derived(block.type === "group" && line === undefined && block.collapsed ? foldPreview(fullText) : null);
   /** GM 정보 그룹: 보이기만 하고 복사하지 않는다 */
   const gm = $derived(isSecret(block));
 
@@ -104,19 +107,24 @@
     {:else if block.type === "group"}
       <span class="group-head">
         <span class="group-label">
+          <GroupFold {block} />
           <Group size={11} /> {scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""}{gm ? " · 복사 안 됨" : ""}
         </span>
-        {#if !gm && onexpand && groupLines.length > 1}
+        {#if !gm && !preview && onexpand && groupLines.length > 1}
           <button class="expand" onclick={onexpand} title="줄마다 따로 복사하도록 카드를 나눕니다 (그룹은 그대로)"><Rows3 size={12} /> 한 줄씩</button>
         {/if}
       </span>
-      <p>{text}</p>
+      {#if preview}
+        <p class="preview"><span class="first">{preview.first}</span>{#if preview.more}<span class="more">외 {preview.more}줄</span>{/if}</p>
+      {:else}
+        <p>{text}</p>
+      {/if}
     {:else if block.type === "sentence"}
       <p>{text}</p>
     {:else}
       <ImageView {block} compact zoomOnClick={false} />
     {/if}
-    {#if block.note}
+    {#if block.note && !preview}
       <div class="note" title="GM 메모 — 복사되지 않습니다"><StickyNote size={12} /><span>{block.note}</span></div>
     {/if}
   </div>
@@ -194,6 +202,26 @@
     white-space: pre-wrap;
     word-break: keep-all;
     overflow-wrap: anywhere;
+  }
+
+  /* 접힌 그룹: 첫 줄만 한 줄로 */
+  p.preview {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .preview .first {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
+  .preview .more {
+    flex: none;
+    color: var(--text-faint);
+    font-size: 12px;
   }
 
   .heading p {

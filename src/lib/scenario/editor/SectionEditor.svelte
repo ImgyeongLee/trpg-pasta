@@ -251,6 +251,7 @@
   $effect(() => {
     for (const b of section.blocks) {
       void b.note;
+      if (b.type === "group") void b.collapsed; // 접으면 카드 높이가 바뀐다
       if (b.type === "sentence") {
         void b.kind;
         void b.speaker;

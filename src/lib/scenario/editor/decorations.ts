@@ -146,11 +146,18 @@ class ImageWidget extends WidgetType {
 
 /** 그룹 줄: 편집할 수 있는 카드. 카드 안의 Enter는 줄바꿈일 뿐 새 줄(카드)을 만들지 않는다. */
 class GroupWidget extends WidgetType {
+  /** 그릴 때의 접힘 상태: 바뀌면 다른 위젯으로 보고 편집기가 줄 높이를 다시 잰다 */
+  readonly collapsed: boolean;
   constructor(readonly block: GroupBlock) {
     super();
+    this.collapsed = !!block.collapsed;
   }
   eq(other: GroupWidget) {
-    return other.block.id === this.block.id;
+    return other.block.id === this.block.id && other.collapsed === this.collapsed;
+  }
+  /** 같은 그룹이면 카드(Svelte 컴포넌트)는 그대로 둔다 — 접힘은 카드가 스스로 그린다 */
+  updateDOM(_dom: HTMLElement, _view: EditorView, from: WidgetType) {
+    return from instanceof GroupWidget && from.block.id === this.block.id;
   }
   toDOM(view: EditorView) {
     const el = document.createElement("div");

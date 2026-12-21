@@ -2,6 +2,7 @@
   // 매크로 아래의 그룹 모음: 「핸드아웃」 태그와 「모아보기」를 켠 만든 태그의 그룹을 태그별로. 카드를 누르면 그룹 전체(여러 줄)가 한 번에 복사된다.
   import { copyText } from "$lib/clipboard";
   import { BookKey, Check, Copy, Tag, TriangleAlert } from "$lib/icons";
+  import GroupFold, { foldPreview } from "$lib/scenario/GroupFold.svelte";
   import { scenario } from "$lib/scenario/state.svelte";
   import TagPicker from "$lib/scenario/TagPicker.svelte";
   import { isCollected, isSecret, tags } from "$lib/scenario/tags.svelte";
@@ -21,7 +22,9 @@
   let failedId = $state<number | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  async function copy(block: GroupBlock, e: MouseEvent) {
+  async function copy(block: GroupBlock, e: Event) {
+    // 카드 안의 접기 버튼은 복사하지 않는다.
+    if ((e.target as HTMLElement).closest("button")) return;
     // 글자를 드래그해서 일부만 고르는 중이면 복사하지 않는다.
     const selection = window.getSelection();
     if (selection?.toString() && (e.currentTarget as HTMLElement).contains(selection.anchorNode)) return;
@@ -38,6 +41,17 @@
     }
   }
 </script>
+
+<!-- 그룹 글: 접혀 있으면 첫 줄 한 줄과 남은 줄 수만 -->
+{#snippet body(block: GroupBlock)}
+  {@const text = scenario.finalText(block)}
+  {#if block.collapsed}
+    {@const preview = foldPreview(text)}
+    <span class="text preview"><span class="first">{preview.first}</span>{#if preview.more}<span class="more">외 {preview.more}줄</span>{/if}</span>
+  {:else}
+    <span class="text">{text}</span>
+  {/if}
+{/snippet}
 
 <div class="tag-groups" class:compact>
   {#if !compact}
@@ -60,21 +74,35 @@
             <!-- GM 정보: 모아도 복사되지 않는다 (보기만) -->
             <div class="card secret" title="GM 정보 — 복사되지 않습니다">
               <span class="head">
-                <span class="name">{scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""}</span>
+                <span class="name"><GroupFold {block} /><span class="label">{scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""}</span></span>
                 <span class="status"><BookKey size={14} /> 복사 안 됨</span>
               </span>
-              <span class="text">{scenario.finalText(block)}</span>
+              {@render body(block)}
             </div>
           {:else}
-          <button class="card" class:used={block.used} class:flash={flashId === block.id} onclick={(e) => copy(block, e)} title="누르면 전체를 복사">
+          <div
+            class="card"
+            class:used={block.used}
+            class:flash={flashId === block.id}
+            role="button"
+            tabindex="0"
+            aria-label={`${scenario.groupLabels.get(block.id)}${block.title ? ` · ${block.title}` : ""} 전체 복사`}
+            onclick={(e) => copy(block, e)}
+            onkeydown={(e) => {
+              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+              e.preventDefault();
+              copy(block, e);
+            }}
+            title="누르면 전체를 복사"
+          >
             <span class="head">
-              <span class="name">{scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""}</span>
+              <span class="name"><GroupFold {block} /><span class="label">{scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""}</span></span>
               <span class="status" aria-hidden="true">
                 {#if flashId === block.id}<Check size={14} /> 복사됨{:else if failedId === block.id}<TriangleAlert size={14} />{:else}<Copy size={14} />{/if}
               </span>
             </span>
-            <span class="text">{scenario.finalText(block)}</span>
-          </button>
+            {@render body(block)}
+          </div>
           {/if}
         {/each}
       </div>
@@ -203,12 +231,45 @@
   }
 
   .name {
-    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    margin-left: -4px;
     color: color-mix(in srgb, var(--tag) 60%, var(--text));
     font-size: 12px;
     font-weight: 700;
+  }
+
+  .label {
+    overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* 접힌 카드: 첫 줄만 한 줄로 */
+  .text.preview {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .preview .first {
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+
+  .preview .more {
+    flex: none;
+    color: var(--text-faint);
+    font-size: 12px;
   }
 
   .status {
