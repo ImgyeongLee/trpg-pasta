@@ -7,6 +7,7 @@
     options,
     label,
     size = "md",
+    searchAt = Infinity,
     onchange,
   }: {
     value: T;
@@ -14,28 +15,44 @@
     /** 접근성용 이름 */
     label: string;
     size?: "sm" | "md";
+    /** 고를 것이 이만큼 이상이면 목록 위에 찾기 칸을 둔다 (기본: 두지 않음) */
+    searchAt?: number;
     onchange?: (value: T) => void;
   } = $props();
 
   let open = $state(false);
   let active = $state(0);
+  let query = $state("");
   let trigger = $state<HTMLButtonElement>();
   let menu = $state<HTMLDivElement>();
-  let position = $state({ top: 0, left: 0, minWidth: 0, flip: false });
+  let searchInput = $state<HTMLInputElement>();
+  let position = $state({ top: 0, left: 0, minWidth: 0, maxHeight: 320, flip: false });
 
   const id = `select-${Math.random().toString(36).slice(2, 9)}`;
   const current = $derived(options.find((o) => o.value === value) ?? options[0]);
+  const searchable = $derived(options.length >= searchAt);
+  const norm = (s: string) => s.normalize("NFC").toLocaleLowerCase();
+  /** 목록에 보일 것 (찾기 칸에 쓴 글자가 라벨에 든 것만) */
+  const shown = $derived.by(() => {
+    const q = norm(query.trim());
+    return q ? options.filter((o) => norm(o.label).includes(q)) : options;
+  });
 
   // 목록 안(스크롤 영역)에서도 잘리지 않도록 화면 기준(fixed)으로 띄운다.
+  // 높이는 창에 남은 자리까지만 (작은 창에서도 목록이 창 밖으로 나가지 않게).
   function place() {
     if (!trigger) return;
     const r = trigger.getBoundingClientRect();
-    const estimated = Math.min(320, options.length * 52 + 12);
-    const flip = r.bottom + estimated > window.innerHeight - 8 && r.top > estimated;
-    position = { top: flip ? r.top - 6 : r.bottom + 6, left: r.left, minWidth: r.width, flip };
+    const estimated = Math.min(320, options.length * 52 + 12 + (searchable ? 44 : 0));
+    const below = window.innerHeight - r.bottom - 14;
+    const above = r.top - 14;
+    const flip = below < estimated && above > below;
+    const maxHeight = Math.max(120, Math.min(320 + (searchable ? 44 : 0), flip ? above : below));
+    position = { top: flip ? r.top - 6 : r.bottom + 6, left: r.left, minWidth: r.width, maxHeight, flip };
   }
 
   function show() {
+    query = "";
     place();
     active = Math.max(0, options.findIndex((o) => o.value === value));
     open = true;
@@ -62,19 +79,29 @@
   }
 
   function onMenuKeydown(e: KeyboardEvent) {
-    if (e.key === "ArrowDown") active = (active + 1) % options.length;
-    else if (e.key === "ArrowUp") active = (active - 1 + options.length) % options.length;
-    else if (e.key === "Home") active = 0;
-    else if (e.key === "End") active = options.length - 1;
-    else if (e.key === "Enter" || e.key === " ") choose(options[active]);
-    else if (e.key === "Escape" || e.key === "Tab") close(e.key === "Escape");
+    const n = shown.length;
+    // 찾기 칸에서는 글자 입력(띄어쓰기·Home·End 포함)을 막지 않는다
+    const typing = e.target === searchInput;
+    if (e.key === "ArrowDown") active = n ? (active + 1) % n : 0;
+    else if (e.key === "ArrowUp") active = n ? (active - 1 + n) % n : 0;
+    else if (e.key === "Home" && !typing) active = 0;
+    else if (e.key === "End" && !typing) active = Math.max(0, n - 1);
+    else if (e.key === "Enter" || (e.key === " " && !typing)) {
+      if (shown[active]) choose(shown[active]);
+    } else if (e.key === "Escape" || e.key === "Tab") close(e.key === "Escape");
     else return;
     e.preventDefault();
   }
 
+  // 고른 것이 목록 밖에 있으면 보이게 넘긴다
+  $effect(() => {
+    if (open) menu?.querySelector(`#${id}-${active}`)?.scrollIntoView({ block: "nearest" });
+  });
+
   $effect(() => {
     if (!open) return;
-    menu?.focus();
+    if (searchInput) searchInput.focus();
+    else menu?.focus();
     const onPointer = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!menu?.contains(target) && !trigger?.contains(target)) close(false);
@@ -124,9 +151,14 @@
     style:top="{position.top}px"
     style:left="{position.left}px"
     style:min-width="{position.minWidth}px"
+    style:max-height="{position.maxHeight}px"
     onkeydown={onMenuKeydown}
   >
-    {#each options as option, i (option.value)}
+    {#if searchable}
+      <input class="search" bind:this={searchInput} bind:value={query} oninput={() => (active = 0)} placeholder="찾기" spellcheck="false" aria-label="{label} 찾기" aria-controls={id} />
+      {#if !shown.length}<p class="none">찾는 것이 없어요</p>{/if}
+    {/if}
+    {#each shown as option, i (option.value)}
       <div
         id="{id}-{i}"
         class="option"
@@ -190,7 +222,37 @@
 
   .value {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
     text-align: left;
+    text-overflow: ellipsis;
+  }
+
+  .trigger {
+    max-width: 100%;
+  }
+
+  .search {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+    box-sizing: border-box;
+    width: 100%;
+    margin: -4px 0 4px;
+    padding: 8px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+
+  .none {
+    margin: 6px 8px;
+    color: var(--text-muted);
+    font-size: 12px;
   }
 
   .trigger :global(.chevron) {

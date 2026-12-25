@@ -30,7 +30,7 @@ src/
   app.css             색·글꼴 토큰 (라이트/다크). 다크는 OS가 다크이고 `data-theme="light"`가 아닐 때, 또는 `<html data-theme="dark">`일 때
   lib/icons.ts        Lucide 아이콘 묶음
   lib/layout.svelte.ts 화면 배치 설정 (localStorage)
-  lib/ui/             자체 컨트롤: Select, Switch, ConfirmButton, Splitter, PinButton, ThemeButton, DialogHost(dialog.svelte.ts)
+  lib/ui/             자체 컨트롤: Select(searchAt개 이상이면 찾기 칸, 목록 높이는 창 안까지), Switch, ConfirmButton, Splitter, PinButton, ThemeButton, DialogHost(dialog.svelte.ts)
   lib/scenario/
     state.svelte.ts   시나리오 상태의 중심 (ScenarioState): 불러오기·집합·그룹·치환·세이브 직렬화·되돌리기
     types.ts          블록·세이브 형식 타입
@@ -48,6 +48,8 @@ src/
     BgmEditor, BgmNote, NoraboxButton   줄 BGM 달기 칸, 줄 아래 BGM 칸(복사 카드·그룹 카드 공통), 「브금방 만들기」
   lib/play/           복사 페이지 (CopyPage, ScenarioCopyPanel: 카드 키(`블록 id` 또는 펼친 그룹의 `블록 id:줄`)로 고르고, 집합마다 보던 위치를 모듈 변수에 기억, GroupList). 그룹 펼침·줄 복사 표시는 `scenario.expandedGroups`·`usedLines` (실행 중만)
   lib/macros/         채팅 매크로 (state, template, MacroBoard, MacroList, MacroCard)
+  lib/portraits/      스탠딩 모아보기 (015): types, keyword(파일 이름 → @키워드, NFC), crop(처음 칸·캔버스로 잘라 줄이기), state.svelte(목록 저장·변경 알림·이미지 blob URL 캐시), view.svelte(창마다 보기 상태), Cropper·CropQueue(자르기), PortraitBoard(캐릭터 드롭다운 + 카드, 본 창·작은 창 공용), PortraitsPage(본 창), PortraitWindow(따로 띄운 창). 본 창의 +page는 이 페이지를 동적 import로 처음 열 때만 읽는다
+  routes/portraits/   따로 띄운 스탠딩 창이 여는 페이지 (`prerender` → 빌드에 `portraits.html`). 본 창 코드를 읽지 않는다
   lib/notes/          GM 메모 (types, format: 팔레트·HTML 정리·세이브 변환, notes.svelte: 추가·지우기·열어 둔 메모와 읽기/편집 상태(noteView), RichEditor: contenteditable + execCommand, NotesBoard: 스티커 카드형/목록형 + 열린 메모(읽기 화면 ↔ 「편집하기」), NotesPage). 메모 데이터는 `scenario.notes`. 글자색은 `<font color="팔레트 hex">`, 형광펜은 `background-color`로 저장하고 `app.css`의 전역 `.rich-content` 규칙이 `--ink-*`·`--hl-*` 토큰으로 테마 색을 입힘 (편집기·읽기 화면·카드 미리보기 공통)
   lib/map/            조사 맵 (types, save: 세이브 변환, maps.svelte: 맵 조작·내용 글·판정 명령·조사 표시, layout: 자동 정렬, MapCanvas: SVG 선 + HTML 점, NodePanel·ContentCard·CheckCard·BlockPicker, MapPage: 조사 맵 페이지, MapPlay: 복사 페이지용). 맵 데이터는 `scenario.maps`
 ```
@@ -96,6 +98,9 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 | 작업 세이브          | 앱 데이터 폴더 `sessions/<id>.trpgsave` + `<id>.meta.json` | gzip JSON / JSON                     |
 | 세이브 파일 내보내기 | 사용자가 고른 곳 `*.trpgsave`                              | gzip JSON (열 때는 일반 JSON도 받음) |
 | 채팅 매크로          | 앱 데이터 폴더 `macros.json`                               | JSON                                 |
+| 스탠딩 목록          | 앱 데이터 폴더 `portraits.json` (`{ version: 1, characters: [{ id, name, sort?: "name", portraits: [{ id, name, image }] }] }` — `portraits`는 직접 순서, `sort`가 있으면 가나다순으로 보여 줌. 본 창만 씀) | JSON |
+| 스탠딩 이미지        | 앱 데이터 폴더 `portraits/<id>.png\|webp` (자른 정사각형, 최대 384px. WebKit은 WebP를 못 만들어 보통 PNG) | 이미지 |
+| 스탠딩 보기 상태     | localStorage `trpg.portraits.main` / `trpg.portraits.overlay` (고른 캐릭터·카드 크기, 작은 창은 고정·자리·크기) | JSON |
 | 화면 배치·복사 설정  | localStorage `trpg.layout` (테마·도구 줄 접기·「따옴표 빼고 복사」·복사 페이지 보기(문장/조사 맵/메모)·메모 보기·판정 형식 포함; `app.html`이 그리기 전에 테마를 읽음) | JSON                                 |
 | 정리 옵션            | localStorage `trpg.scenario.options`                       | JSON                                 |
 | 이름 치환 규칙       | localStorage `trpg.scenario.rules` (세이브에도 들어감)     | JSON                                 |
@@ -119,14 +124,23 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 | `save_text_file`, `save_image_file`, `choose_export_folder`, `write_export_file`                      | 내보내기 (대화상자로 고른 경로에만)                                 |
 | `save_session`, `list_sessions`, `load_session`, `delete_session`, `export_session`, `decode_session` | 세이브 (본문은 raw 바이너리 IPC)                                    |
 | `fetch_google_doc`, `fetch_google_doc_pdf`                                                            | 구글 문서 공개 링크 → 텍스트 / PDF 바이트                           |
+| `save_portrait_image`, `load_portrait_image`, `delete_portrait_images`                                | 스탠딩 이미지 쓰기(raw 바이트, `x-file-name`)·읽기·지우기. 이름은 `[a-z0-9-]{1,40}.(png\|webp)`만 |
+| `open_portraits_window`                                                                               | 라벨 `portraits` 창을 `/portraits`로 연다 (늘 위, 크기 조절, 저장된 자리가 화면 밖이면 가운데). 이미 있으면 앞으로. 본 창이 닫히면 함께 닫힘 |
+| `close_portraits_window`, `portraits_window_open` | 따로 띄운 창 닫기 / 열려 있는지 (본 창 「따로 띄우기」 토글). 열고 닫힐 때 이벤트 `portraits:window`(열림 여부)를 보냄 — 창의 닫기 단추로 닫아도 |
 
-권한은 `src-tauri/capabilities/default.json` (클립보드 쓰기, 창 항상 위, 창 닫기, `https://docs.google.com/*` 열기, Norabox 가져오기 페이지 `https://norabox.app/import/trpg-pasta#*` 열기 — 개발용 `http://localhost:3000/import/trpg-pasta#*`).
+권한은 `src-tauri/capabilities/default.json` (창 `main`·`portraits` 공통. 클립보드 쓰기, 창 항상 위, 창 닫기, `https://docs.google.com/*` 열기, Norabox 가져오기 페이지 `https://norabox.app/import/trpg-pasta#*` 열기 — 개발용 `http://localhost:3000/import/trpg-pasta#*`).
 
 ### Norabox 연동 (014)
 
 앱은 Norabox와 직접 통신하지 않는다. 「브금방 만들기」는 기본 브라우저로 `https://norabox.app/import/trpg-pasta#v1.<데이터>` 를 열 뿐이다.
 `<데이터>` = `{"s": [[영상 ID, 메모], …]}` (1~100곡, 메모는 「집합 이름 · BGM 메모」) → `deflate-raw` 압축 → base64url(패딩 없음).
 `#` 뒤는 서버로 전송되지 않는다. 방은 Norabox에서 로그인한 회원이 직접 눌러 만든다 (헌법 4장 예외).
+
+### 창 사이 동기화 (015)
+
+본 창이 `portraits.json`을 저장하면 Tauri 이벤트 `portraits:changed`를 보내고, 따로 띄운 창은 목록을 다시 읽는다 (이미지는 파일 이름이 같으면 캐시를 그대로 씀, 다시 자르면 새 파일 이름).
+따로 띄운 창의 테마는 `trpg.layout`의 `storage` 이벤트를 받아 따라간다.
+따로 띄운 창이 열리거나 닫히면 Rust가 `portraits:window`(true/false)를 보내고, 본 창의 「따로 띄우기」 단추가 그에 맞춰 「따로 띄운 창 닫기」로 바뀐다.
 
 ## 개발 환경 주의
 

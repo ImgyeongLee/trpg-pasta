@@ -66,3 +66,4 @@
 | [012](012-investigation-map/spec.md) | 조사 맵 (장소·조사 대상 그래프에서 눌러 복사) | 구현됨 |
 | [013](013-gm-notes/spec.md) | GM 메모 (서식 있는 메모 여러 개, 복사 페이지에서도 편집) | 구현됨 |
 | [014](014-norabox-bgm/spec.md) | BGM 정리와 Norabox 방 만들기 | 구현됨 |
+| [015](015-portraits/spec.md) | 스탠딩 모아보기 (캐릭터별 표정 카드, @키워드 복사, 따로 띄운 창) | 구현됨 |

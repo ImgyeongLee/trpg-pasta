@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BookOpen, NotebookPen, Play, SquareTerminal, Waypoints } from "$lib/icons";
+  import { BookOpen, Contact, NotebookPen, Play, SquareTerminal, Waypoints } from "$lib/icons";
   import NotesPage from "$lib/notes/NotesPage.svelte";
   import MapPage from "$lib/map/MapPage.svelte";
   import MacroBoard from "$lib/macros/MacroBoard.svelte";
@@ -21,6 +21,7 @@
     { id: "macros", label: "채팅 매크로", icon: SquareTerminal },
     { id: "map", label: "조사 맵", icon: Waypoints },
     { id: "notes", label: "메모", icon: NotebookPen },
+    { id: "portraits", label: "스탠딩", icon: Contact },
   ] as const;
   type Editor = (typeof editors)[number]["id"];
 
@@ -112,6 +113,11 @@
       <MacroBoard />
     {:else if editor === "map"}
       <MapPage />
+    {:else if editor === "portraits"}
+      <!-- 스탠딩 페이지는 처음 열 때만 코드를 읽는다 (앱 시작에 영향 없게) -->
+      {#await import("$lib/portraits/PortraitsPage.svelte") then { default: PortraitsPage }}
+        <PortraitsPage />
+      {/await}
     {/if}
   </main>
 </div>

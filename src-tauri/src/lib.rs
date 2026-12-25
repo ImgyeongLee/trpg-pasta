@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 mod export;
+mod portraits;
 pub mod gdocs;
 pub mod josa;
 pub mod scenario;
@@ -100,6 +101,37 @@ async fn fetch_google_doc(url: String) -> Result<gdocs::FetchedDoc, String> {
     gdocs::fetch(&url).await
 }
 
+#[tauri::command]
+async fn save_portrait_image(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    portraits::save_image(&app, &request)
+}
+
+/// 스탠딩 이미지 바이트 (JSON으로 감싸지 않고 그대로)
+#[tauri::command]
+async fn load_portrait_image(app: tauri::AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
+    portraits::load_image(&app, &name).map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+async fn delete_portrait_images(app: tauri::AppHandle, names: Vec<String>) -> Result<(), String> {
+    portraits::delete_images(&app, &names)
+}
+
+#[tauri::command]
+async fn open_portraits_window(app: tauri::AppHandle, place: portraits::WindowPlace) -> Result<(), String> {
+    portraits::open_window(&app, place)
+}
+
+#[tauri::command]
+async fn close_portraits_window(app: tauri::AppHandle) {
+    portraits::close_window(&app)
+}
+
+#[tauri::command]
+fn portraits_window_open(app: tauri::AppHandle) -> bool {
+    portraits::is_open(&app)
+}
+
 /// 원본 보기용: 같은 구글 문서를 PDF 바이트로 돌려준다 (JSON으로 감싸지 않고 그대로).
 #[tauri::command]
 async fn fetch_google_doc_pdf(url: String) -> Result<tauri::ipc::Response, String> {
@@ -113,6 +145,20 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(export::ExportFolder::default())
+        .on_window_event(|window, event| {
+            if !matches!(event, tauri::WindowEvent::Destroyed) {
+                return;
+            }
+            use tauri::{Emitter, Manager};
+            match window.label() {
+                "main" => portraits::close_window(window.app_handle()),
+                // 창의 닫기 단추로 닫아도 본 창의 「따로 띄우기」 토글이 꺼지게
+                portraits::WINDOW_LABEL => {
+                    let _ = window.app_handle().emit(portraits::WINDOW_EVENT, false);
+                }
+                _ => {}
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             process_pdf_chunk,
             process_text_chunk,
@@ -131,7 +177,13 @@ pub fn run() {
             export_session,
             decode_session,
             fetch_google_doc,
-            fetch_google_doc_pdf
+            fetch_google_doc_pdf,
+            save_portrait_image,
+            load_portrait_image,
+            delete_portrait_images,
+            open_portraits_window,
+            close_portraits_window,
+            portraits_window_open
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
