@@ -117,6 +117,18 @@ async fn delete_portrait_images(app: tauri::AppHandle, names: Vec<String>) -> Re
     portraits::delete_images(&app, &names)
 }
 
+/// 스탠딩 폴더 하나를 이미지까지 한 파일로 저장 (저장 창). 저장한 경로, 취소하면 None.
+#[tauri::command]
+async fn export_portrait_folder(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
+    portraits::export_folder(&app, &request)
+}
+
+/// 스탠딩 폴더 파일을 골라 이미지를 들여오고 폴더 JSON을 돌려준다. 취소하면 None.
+#[tauri::command]
+async fn import_portrait_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    portraits::import_folder(&app)
+}
+
 #[tauri::command]
 async fn open_portraits_window(app: tauri::AppHandle, place: portraits::WindowPlace) -> Result<(), String> {
     portraits::open_window(&app, place)
@@ -181,6 +193,8 @@ pub fn run() {
             save_portrait_image,
             load_portrait_image,
             delete_portrait_images,
+            export_portrait_folder,
+            import_portrait_folder,
             open_portraits_window,
             close_portraits_window,
             portraits_window_open

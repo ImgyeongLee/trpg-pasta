@@ -1,9 +1,10 @@
 <script lang="ts">
-  // 따로 띄운 스탠딩 창 (→ 015 FR-040~043): 캐릭터 전환·카드 복사·카드 크기만. 늘 위에 고정(핀으로 끔), 자리·크기 기억.
+  // 따로 띄운 스탠딩 창 (→ 015 FR-040~043): 폴더·캐릭터 전환·카드 복사·카드 크기만. 늘 위에 고정(핀으로 끔), 자리·크기 기억.
   // 목록은 읽기만 하고, 본 창이 저장할 때 보내는 알림을 받아 다시 읽는다.
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { Contact, Pin, PinOff } from "$lib/icons";
+  import Select from "$lib/ui/Select.svelte";
   import CardSizeButtons from "./CardSizeButtons.svelte";
   import PortraitBoard from "./PortraitBoard.svelte";
   import { CHANGED_EVENT, portraits } from "./state.svelte";
@@ -12,13 +13,25 @@
   const view = portraitView("overlay");
   portraits.load(false);
 
+  const folder = $derived(portraits.folder(view.folderId) ?? portraits.folders[0]);
+  const folderOptions = $derived(portraits.folders.map((f) => ({ value: f.id, label: f.name || "이름 없는 폴더", hint: `캐릭터 ${f.characters.length}명` })));
+
+  // 고른 폴더가 지워졌거나 처음이면 첫 폴더를 고른다.
+  $effect(() => {
+    if (portraits.loaded && folder && folder.id !== view.folderId) view.folderId = folder.id;
+  });
+
   // 본 창에서 고친 내용을 바로 반영한다.
   $effect(() => {
     let unlisten: (() => void) | undefined;
+    let gone = false;
     listen(CHANGED_EVENT, () => portraits.reload())
-      .then((u) => (unlisten = u))
+      .then((u) => (gone ? u() : (unlisten = u)))
       .catch(() => {});
-    return () => unlisten?.();
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
   });
 
   // 늘 위에 고정
@@ -67,30 +80,42 @@
 
 <svelte:window onstorage={(e) => e.key === "trpg.layout" && applyTheme()} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
 
+{#snippet folderPick()}
+  {#if folder && portraits.folders.length > 1}
+    <span class="folder-pick">
+      <Select value={folder.id} options={folderOptions} label="폴더" size="sm" searchAt={8} onchange={(id) => (view.folderId = id)} />
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet tools()}
+  <span class="tools">
+    <CardSizeButtons bind:size={view.size} />
+    <button
+      class="icon-btn pin"
+      class:on={view.pinned}
+      onclick={() => (view.pinned = !view.pinned)}
+      title={view.pinned ? "위에 고정 해제" : "위에 고정 (다른 창을 눌러도 가려지지 않음)"}
+      aria-pressed={view.pinned}
+    >
+      {#if view.pinned}<Pin size={16} />{:else}<PinOff size={16} />{/if}
+    </button>
+  </span>
+{/snippet}
+
 <div class="portrait-window">
   {#if !portraits.loaded}
     <p class="muted center">불러오는 중</p>
-  {:else if !portraits.characters.length}
+  {:else if portraits.error}
+    <p class="center error">{portraits.error}</p>
+  {:else if !folder?.characters.length}
+    <div class="bar">{@render folderPick()}{@render tools()}</div>
     <div class="center empty">
       <Contact size={24} />
-      <p>본 창의 「스탠딩」 페이지에서 캐릭터와 표정 이미지를 올려 주세요.</p>
+      <p>{portraits.folders.length > 1 ? `「${folder?.name}」 폴더가 비어 있어요. ` : ""}본 창의 「스탠딩」 페이지에서 캐릭터와 표정 이미지를 올려 주세요.</p>
     </div>
   {:else}
-    <PortraitBoard bind:characterId={view.characterId} size={view.size} compact>
-      {#snippet tabsEnd()}
-        <span class="tools">
-          <CardSizeButtons bind:size={view.size} />
-          <button
-            class="icon-btn pin"
-            class:on={view.pinned}
-            onclick={() => (view.pinned = !view.pinned)}
-            title={view.pinned ? "위에 고정 해제" : "위에 고정 (다른 창을 눌러도 가려지지 않음)"}
-            aria-pressed={view.pinned}
-          >
-            {#if view.pinned}<Pin size={16} />{:else}<PinOff size={16} />{/if}
-          </button>
-        </span>
-      {/snippet}
+    <PortraitBoard characters={folder.characters} bind:characterId={view.characterId} size={view.size} compact lead={folderPick} tabsEnd={tools}>
       {#snippet empty(character)}
         <p class="muted center">「{character.name}」에는 아직 스탠딩이 없어요. 본 창에서 올려 주세요.</p>
       {/snippet}
@@ -114,6 +139,30 @@
     content: "";
     display: block;
     height: 8px;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+
+  /* 폴더·캐릭터 두 드롭다운이 좁은 창에 함께 들어가게 */
+  .folder-pick {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+  }
+
+  .folder-pick > :global(.trigger) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .error {
+    color: var(--danger);
   }
 
   .tools {

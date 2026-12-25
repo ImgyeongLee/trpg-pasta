@@ -12,15 +12,19 @@
   import type { CardSize, Character, Portrait } from "./types";
 
   let {
+    characters,
     characterId = $bindable(),
     size,
     editing = false,
     compact = false,
     sortable = false,
     onrecrop,
+    lead,
     tabsEnd,
     empty,
   }: {
+    /** 고른 폴더의 캐릭터들 */
+    characters: Character[];
     characterId: string | null;
     size: CardSize;
     editing?: boolean;
@@ -29,13 +33,15 @@
     /** 정렬(직접 순서/가나다순)을 바꿀 수 있는지 (본 창) */
     sortable?: boolean;
     onrecrop?: (character: Character, portrait: Portrait) => void;
+    /** 위 줄 맨 앞(캐릭터 고르기 앞)에 붙일 것 (따로 띄운 창: 폴더 고르기) */
+    lead?: Snippet;
     /** 위 줄 끝에 붙일 것 (본 창: 「캐릭터 추가」) */
     tabsEnd?: Snippet;
     /** 캐릭터의 카드가 없을 때 보일 것 */
     empty?: Snippet<[Character]>;
   } = $props();
 
-  const current = $derived(portraits.character(characterId) ?? portraits.characters[0]);
+  const current = $derived(characters.find((c) => c.id === characterId) ?? characters[0]);
 
   // 고른 캐릭터가 지워졌거나 처음이면 첫 캐릭터를 고른다.
   $effect(() => {
@@ -223,7 +229,7 @@
   $effect(() => () => endDrag());
 
   /** 캐릭터 고르기 (드롭다운). 많으면 찾기 칸이 생긴다 */
-  const characterOptions = $derived(portraits.characters.map((c) => ({ value: c.id, label: c.name || "이름 없음", hint: `스탠딩 ${c.portraits.length}장` })));
+  const characterOptions = $derived(characters.map((c) => ({ value: c.id, label: c.name || "이름 없음", hint: `스탠딩 ${c.portraits.length}장` })));
 
   /** 같은 캐릭터 안에서 이름이 겹치는 카드 (막지는 않고 표시만, FR-021) */
   const duplicated = $derived.by(() => {
@@ -253,6 +259,7 @@
 <div class="board" class:compact style:--card={size === "sm" ? "84px" : size === "lg" ? "180px" : "120px"}>
   <div class="bar">
     <div class="pick">
+      {@render lead?.()}
       {#if current}
         <Select value={current.id} options={characterOptions} label="캐릭터" size={compact ? "sm" : "md"} searchAt={8} onchange={(id) => (characterId = id)} />
         <span class="count" title="이 캐릭터의 스탠딩 수">{current.portraits.length}장</span>
