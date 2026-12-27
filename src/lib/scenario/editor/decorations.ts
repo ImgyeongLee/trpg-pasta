@@ -6,15 +6,16 @@ import { Decoration, type DecorationSet, EditorView, GutterMarker, WidgetType, g
 import { mount, unmount } from "svelte";
 import ImageView from "../ImageView.svelte";
 import { shortLink } from "../bgm";
-import type { Bgm, GroupBlock, ImageBlock, SentenceKind, Warning } from "../types";
+import type { Bgm, Bookmark, GroupBlock, ImageBlock, SentenceKind, Warning } from "../types";
 import GroupCard from "./GroupCard.svelte";
-import { music, stickyNote, triangleAlert, userRound } from "./icons";
+import { bookmark as bookmarkIcon, music, stickyNote, triangleAlert, userRound } from "./icons";
 import { isObjectLine, lineIds, setLineIds } from "./lines";
 
 export interface LineMeta {
   kind: SentenceKind | "image" | "group";
   note?: string;
   bgm?: Bgm;
+  bookmark?: Bookmark;
   speaker?: string;
   warnings: Warning[];
   /** 이름 치환 결과 (원문과 다를 때만) */
@@ -88,6 +89,42 @@ class SpeakerWidget extends WidgetType {
   }
 }
 
+/** 책갈피 이름 (복사되지 않음). 문장은 줄 끝에, 그림·그룹은 카드 아래에. */
+class BookmarkWidget extends WidgetType {
+  constructor(
+    readonly name: string,
+    readonly below: boolean,
+  ) {
+    super();
+  }
+  eq(other: BookmarkWidget) {
+    return other.name === this.name && other.below === this.below;
+  }
+  toDOM() {
+    const chip = document.createElement("span");
+    chip.className = "cm-bookmark-name";
+    chip.title = "책갈피 (복사되지 않음)";
+    chip.innerHTML = bookmarkIcon(10);
+    chip.append(this.name);
+    if (!this.below) return chip;
+    const el = document.createElement("div");
+    el.className = "cm-bookmark-below";
+    el.append(chip);
+    return el;
+  }
+}
+
+/**
+ * 줄 아래 칸을 여백 있는 상자로 감싼다. 편집기는 위젯의 margin을 높이에 넣지 않아,
+ * margin으로 띄우면 그만큼 줄 번호와 책갈피가 본문에서 밀린다.
+ */
+function below(el: HTMLElement): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "cm-below";
+  box.append(el);
+  return box;
+}
+
 class BelowWidget extends WidgetType {
   constructor(
     readonly kind: "note" | "preview",
@@ -108,7 +145,7 @@ class BelowWidget extends WidgetType {
     const span = document.createElement("span");
     span.textContent = this.text;
     el.append(span);
-    return el;
+    return below(el);
   }
 }
 
@@ -132,7 +169,7 @@ class BgmWidget extends WidgetType {
     const link = document.createElement("small");
     link.textContent = shortLink(this.bgm.videoId);
     el.append(label, memo, link);
-    return el;
+    return below(el);
   }
 }
 
@@ -220,6 +257,10 @@ function build(state: EditorState): DecorationSet {
     const line = state.doc.line(i + 1);
     const m = meta(ids[i]);
     if (!m) continue;
+    const mark = m.bookmark?.name;
+    if (mark && (m.kind === "image" || m.kind === "group")) {
+      ranges.push(Decoration.widget({ widget: new BookmarkWidget(mark, true), side: 1, block: true }).range(line.to));
+    }
     if (m.kind === "image") {
       if (m.image) ranges.push(Decoration.replace({ widget: new ImageWidget(m.image), block: true }).range(line.from, line.to));
       continue;
@@ -233,6 +274,7 @@ function build(state: EditorState): DecorationSet {
       ranges.push(Decoration.widget({ widget: new TagsWidget(m.kind, m.warnings), side: 0 }).range(line.to));
     }
     if (m.speaker) ranges.push(Decoration.widget({ widget: new SpeakerWidget(m.speaker), side: 1 }).range(line.to));
+    if (mark) ranges.push(Decoration.widget({ widget: new BookmarkWidget(mark, false), side: 1 }).range(line.to));
     if (m.preview) ranges.push(Decoration.widget({ widget: new BelowWidget("preview", m.preview), side: 2, block: true }).range(line.to));
     if (m.bgm) ranges.push(Decoration.widget({ widget: new BgmWidget(m.bgm), side: 3, block: true }).range(line.to));
     if (m.note) ranges.push(Decoration.widget({ widget: new BelowWidget("note", m.note), side: 4, block: true }).range(line.to));
@@ -264,6 +306,51 @@ class NumberMarker extends GutterMarker {
     return el;
   }
 }
+
+class BookmarkMarker extends GutterMarker {
+  constructor(
+    readonly on: boolean,
+    readonly name: string,
+  ) {
+    super();
+  }
+  eq(other: BookmarkMarker) {
+    return other.on === this.on && other.name === this.name;
+  }
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = this.on ? "cm-bookmark on" : "cm-bookmark";
+    el.title = this.on ? `책갈피${this.name ? ` 「${this.name}」` : ""} — 누르면 빼기` : "책갈피 꽂기";
+    el.innerHTML = bookmarkIcon();
+    return el;
+  }
+}
+
+function bookmarkMarkerAt(view: EditorView, pos: number): BookmarkMarker {
+  const id = view.state.field(lineIds)[view.state.doc.lineAt(pos).number - 1];
+  const mark = view.state.facet(lineMeta)(id)?.bookmark;
+  return new BookmarkMarker(!!mark, mark?.name ?? "");
+}
+
+/** 맨 왼쪽: 책갈피. 누르면 꽂고, 다시 누르면 뺀다 (→ 016) */
+export const bookmarkGutter = (toggle: (id: number) => void): Extension =>
+  gutter({
+    class: "cm-bookmark-gutter",
+    lineMarker: (view, block) => bookmarkMarkerAt(view, block.from),
+    // 그림·그룹은 줄 전체가 위젯이다. 줄 아래에 붙는 위젯(메모·BGM·이름)은 길이가 0이라 건너뛴다.
+    widgetMarker: (view, _widget, block) => (block.length > 0 ? bookmarkMarkerAt(view, block.from) : null),
+    lineMarkerChange: (update) => update.docChanged || update.transactions.some((tr) => tr.effects.some((e) => e.is(refreshMeta))),
+    initialSpacer: () => new BookmarkMarker(false, ""),
+    domEventHandlers: {
+      mousedown(view, block, event) {
+        if ((event as MouseEvent).button !== 0) return false;
+        event.preventDefault(); // 커서는 그대로 둔다
+        const id = view.state.field(lineIds)[view.state.doc.lineAt(block.from).number - 1];
+        if (id !== undefined) toggle(id);
+        return true;
+      },
+    },
+  });
 
 /** 왼쪽 여백: 카드 번호 */
 export const numberGutter: Extension = gutter({
@@ -320,7 +407,31 @@ export const editorTheme = EditorView.theme({
     backgroundColor: "color-mix(in srgb, var(--accent) 22%, transparent) !important",
   },
   ".cm-gutters": { backgroundColor: "transparent", border: "none", color: "var(--text-faint)" },
-  ".cm-num-gutter .cm-gutterElement": { padding: "5px 6px 0 12px", textAlign: "right" },
+  // 위쪽 padding은 쓰지 않는다: 맨 앞의 숨은 폭 맞춤 칸에도 붙어 열 전체가 밀린다
+  ".cm-num-gutter .cm-gutterElement": { padding: "0 6px 0 2px", lineHeight: "30px", textAlign: "right" },
+  ".cm-bookmark-gutter .cm-gutterElement": { padding: "0 0 0 6px", cursor: "pointer" },
+  ".cm-bookmark-gutter .cm-activeLineGutter": { backgroundColor: "transparent" },
+  ".cm-bookmark": { position: "relative", top: "9px", display: "block", width: "16px", height: "16px", opacity: "0", color: "var(--accent)" },
+  ".cm-bookmark svg": { display: "block" },
+  ".cm-bookmark-gutter .cm-gutterElement:hover .cm-bookmark": { opacity: "0.45" },
+  ".cm-bookmark-gutter .cm-gutterElement .cm-bookmark.on": { opacity: "1" },
+  ".cm-bookmark.on svg": { fill: "currentColor" },
+  ".cm-bookmark-name": {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "3px",
+    height: "19px",
+    marginLeft: "8px",
+    padding: "0 7px",
+    border: "1px solid var(--accent)",
+    borderRadius: "999px",
+    color: "var(--accent)",
+    fontSize: "11px",
+    fontWeight: "600",
+    verticalAlign: "1px",
+    userSelect: "none",
+  },
+  ".cm-bookmark-below": { padding: "0 16px 4px 5px", lineHeight: "1" },
   ".cm-num": { fontSize: "11px", fontVariantNumeric: "tabular-nums" },
   ".cm-num-gutter .cm-activeLineGutter": { backgroundColor: "transparent", color: "var(--accent)", fontWeight: "700" },
   ".cm-tags": { display: "inline-flex", gap: "4px", marginLeft: "8px", verticalAlign: "1px" },
@@ -353,11 +464,12 @@ export const editorTheme = EditorView.theme({
     fontWeight: "600",
     verticalAlign: "1px",
   },
+  ".cm-below": { paddingBottom: "4px" },
   ".cm-note": {
     display: "flex",
     gap: "6px",
     alignItems: "baseline",
-    margin: "0 16px 4px 13px",
+    margin: "0 16px 0 13px",
     padding: "3px 8px",
     borderLeft: "3px solid var(--note)",
     borderRadius: "0 6px 6px 0",
@@ -371,7 +483,7 @@ export const editorTheme = EditorView.theme({
     display: "flex",
     gap: "6px",
     alignItems: "baseline",
-    margin: "0 16px 4px 13px",
+    margin: "0 16px 0 13px",
     padding: "3px 8px",
     borderLeft: "3px solid var(--accent)",
     borderRadius: "0 6px 6px 0",
@@ -382,7 +494,7 @@ export const editorTheme = EditorView.theme({
   ".cm-bgm b": { fontWeight: "700", fontSize: "11px" },
   ".cm-bgm span": { color: "var(--text)", opacity: "0.85", whiteSpace: "pre-wrap", minWidth: "0" },
   ".cm-bgm small": { marginLeft: "auto", color: "var(--text-muted)", fontSize: "11px", whiteSpace: "nowrap" },
-  ".cm-preview": { margin: "-2px 16px 4px 16px", color: "var(--accent)", fontSize: "13px" },
+  ".cm-preview": { margin: "0 16px", color: "var(--accent)", fontSize: "13px" },
   ".cm-image": { padding: "6px 16px 6px 13px" },
   ".cm-group": { padding: "6px 16px 6px 13px" },
 });

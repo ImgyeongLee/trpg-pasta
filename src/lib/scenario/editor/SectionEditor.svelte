@@ -4,11 +4,12 @@
   import { EditorSelection, EditorState, type ChangeSpec } from "@codemirror/state";
   import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, type ViewUpdate } from "@codemirror/view";
   import { untrack } from "svelte";
+  import { TabChord } from "../bookmarks";
   import { focusBlock } from "../focus";
   import { makeSentence, newBlockId, scenario } from "../state.svelte";
   import type { Block, Section } from "../types";
   import { editor, type EditorHandle } from "./api.svelte";
-  import { editorTheme, lineDecorations, lineMeta, numberGutter, protectImages, refreshMeta, type LineMeta } from "./decorations";
+  import { bookmarkGutter, editorTheme, lineDecorations, lineMeta, numberGutter, protectImages, refreshMeta, type LineMeta } from "./decorations";
   import { allocateId, GROUP_CHAR, IMAGE_CHAR, lineIds, mergedInto } from "./lines";
 
   /** 고칠 집합의 id. 집합은 store에서 찾아 직접 고친다 (prop으로 받은 객체를 고치지 않도록). */
@@ -41,13 +42,14 @@
   function metaOf(id: number): LineMeta | undefined {
     const b = index.get(id) ?? grave.get(id);
     if (!b) return undefined;
-    if (b.type === "image") return { kind: "image", warnings: [], image: b };
-    if (b.type === "group") return { kind: "group", warnings: [], group: b };
+    if (b.type === "image") return { kind: "image", warnings: [], image: b, bookmark: b.bookmark };
+    if (b.type === "group") return { kind: "group", warnings: [], group: b, bookmark: b.bookmark };
     const sub = scenario.showPreview ? scenario.substituted[b.id] : undefined;
     return {
       kind: b.kind,
       note: b.note,
       bgm: b.bgm,
+      bookmark: b.bookmark,
       speaker: b.speaker,
       warnings: b.warnings,
       preview: sub && sub !== b.text ? sub : undefined,
@@ -88,7 +90,13 @@
         if (!into.bgm) into.bgm = block.bgm;
         else scenario.notify("합친 줄에는 BGM이 하나만 남아요. 빠진 BGM은 ⌘Z로 돌아와요.");
       }
+      // 책갈피도 하나만 (맨 앞 것). 묻는 줄에 남겨 두므로 되돌리면 돌아온다.
+      if (into && block.bookmark) into.bookmark ??= block.bookmark;
       bury(block);
+    }
+    for (const back of revived) {
+      if (!back.bookmark) continue;
+      for (const b of next) if (b !== back && b.bookmark === back.bookmark) b.bookmark = undefined;
     }
     // 되살아난 줄의 BGM이 합칠 때 윗줄로 옮겨 갔다면 윗줄에서 거둔다 (같은 BGM이 두 번 생기지 않게).
     for (const back of revived) {
@@ -149,6 +157,15 @@
     return true;
   }
 
+  // ── 책갈피: Tab을 누른 채 ←/→ (그룹 카드의 글자 칸 안에서도 되게 바깥 상자에서 먼저 듣는다) ──
+  const chord = new TabChord((step) => handle.jumpBookmark(step));
+
+  function onKeydown(e: KeyboardEvent) {
+    // 카드 안의 버튼에서는 Tab으로 버튼을 오갈 수 있게 둔다
+    if ((e.target as HTMLElement).closest("button, [role=listbox], [role=dialog]")) return;
+    chord.keydown(e);
+  }
+
   function createState(blocks: Block[]) {
     return EditorState.create({
       doc: blocks.map(editorText).join("\n"),
@@ -157,6 +174,7 @@
         allocateId.of(allocate),
         lineMeta.of(metaOf),
         lineDecorations,
+        bookmarkGutter((id) => scenario.toggleBookmark(id)),
         numberGutter,
         protectImages,
         history(),
@@ -199,6 +217,14 @@
         if (match(ids[i])) return handle.focus(ids[i], 0);
       }
       return false;
+    },
+    jumpBookmark(step) {
+      if (!view) return;
+      const ids = view.state.field(lineIds);
+      const here = view.state.doc.lineAt(view.state.selection.main.head).number - 1;
+      for (let i = here + step; i >= 0 && i < ids.length; i += step) {
+        if (index.get(ids[i])?.bookmark) return void handle.focus(ids[i], 0);
+      }
     },
     deleteLines(targets) {
       if (!view) return;
@@ -266,6 +292,7 @@
     for (const b of section.blocks) {
       void b.note;
       void b.bgm;
+      void b.bookmark?.name;
       if (b.type === "group") void b.collapsed; // 접으면 카드 높이가 바뀐다
       if (b.type === "sentence") {
         void b.kind;
@@ -282,7 +309,10 @@
   });
 </script>
 
-<div class="editor" bind:this={host}></div>
+<svelte:window onkeyup={chord.keyup} onblur={chord.release} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="editor" bind:this={host} onkeydowncapture={onKeydown}></div>
 
 <style>
   .editor {

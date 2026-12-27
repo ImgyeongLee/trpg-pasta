@@ -43,6 +43,11 @@ export interface Bgm {
   memo?: string;
 }
 
+/** 줄에 꽂은 책갈피 (복사·내보내기에 들어가지 않음, → 016) */
+export interface Bookmark {
+  name?: string;
+}
+
 interface BlockState {
   id: number;
   /** 복사 화면에서 이미 붙여넣었는지 */
@@ -53,6 +58,8 @@ interface BlockState {
   speaker?: string;
   /** 이 줄(장면)에서 틀 BGM — 그림 줄에는 달지 않는다 */
   bgm?: Bgm;
+  /** 이 줄에 꽂은 책갈피 */
+  bookmark?: Bookmark;
 }
 
 export type SentenceBlock = RawSentenceBlock & BlockState;
@@ -195,6 +202,8 @@ export interface SavedBlock {
   c?: string;
   /** BGM: [영상 ID] 또는 [영상 ID, 메모] */
   bg?: [string] | [string, string];
+  /** 책갈피: 이름이 없으면 1, 있으면 이름 */
+  bk?: 1 | string;
 }
 
 /** 최근 작업 목록에 보일 요약 */

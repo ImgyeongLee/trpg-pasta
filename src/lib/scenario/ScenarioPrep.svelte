@@ -32,7 +32,9 @@
   import Switch from "$lib/ui/Switch.svelte";
   import SourceViewer from "./viewer/SourceViewer.svelte";
   import { tick, untrack } from "svelte";
+  import BookmarkMenu from "./BookmarkMenu.svelte";
   import ExportMenu from "./ExportMenu.svelte";
+  import { focusBlock } from "./focus";
   import NoraboxButton from "./NoraboxButton.svelte";
   import { askUnsaved, sessions, timeAgo } from "./session.svelte";
   import ImportPanel from "./ImportPanel.svelte";
@@ -311,6 +313,7 @@
           <button class="icon-btn" onclick={() => stepSection(1)} disabled={scenario.activeIndex >= scenario.sections.length - 1} title="다음 집합" aria-label="다음 집합">
             <ChevronRight size={16} />
           </button>
+          <BookmarkMenu editable onpick={(id) => focusBlock(id, 0)} />
         {/if}
       </div>
 
@@ -405,7 +408,7 @@
               </span>
               <TagPicker manage />
               <button class="btn sm" onclick={() => editor.handle?.selectAll()} title="집합 전체 선택 (⌘/Ctrl+A)"><ListChecks size={14} /> 전체 선택</button>
-              <button class="btn sm" onclick={undo} disabled={!scenario.canUndo} title="집합 나누기·합치기·삭제·이름 바꾸기 되돌리기 (글자 수정은 ⌘Z)">
+              <button class="btn sm" onclick={undo} disabled={!scenario.canUndo} title="집합 나누기·합치기·복제·순서·삭제·이름 바꾸기 되돌리기 (글자 수정은 ⌘Z)">
                 <Undo2 size={14} /> 집합 되돌리기
               </button>
               <button class="icon-btn collapse" onclick={() => (layout.toolbarOpen = false)} title="줄 찾기·도구 줄 접기" aria-label="줄 찾기·도구 줄 접기">
@@ -423,7 +426,7 @@
         {/if}
         <LineBar />
         <p class="keys muted">
-          한 줄이 복사 카드 하나 · Enter로 줄 나누기 · ⌘/Ctrl+Enter 다음 줄 · ⌘⇧G 그룹으로 묶기 · ⌘⇧M 메모 · ⌘Z 되돌리기
+          한 줄이 복사 카드 하나 · Enter로 줄 나누기 · ⌘/Ctrl+Enter 다음 줄 · ⌘⇧G 그룹으로 묶기 · ⌘⇧M 메모 · Tab+←/→ 책갈피 · ⌘Z 되돌리기
         </p>
         {#if scenario.active}
           {#key scenario.active.id}

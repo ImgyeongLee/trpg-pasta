@@ -6,8 +6,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { copyText } from "$lib/clipboard";
-  import { ChevronLeft, ChevronRight, Copy, Group, LoaderCircle, RotateCcw } from "$lib/icons";
+  import { Bookmark, ChevronLeft, ChevronRight, Copy, Group, LoaderCircle, RotateCcw } from "$lib/icons";
   import { layout } from "$lib/layout.svelte";
+  import BookmarkMenu from "$lib/scenario/BookmarkMenu.svelte";
+  import { TabChord } from "$lib/scenario/bookmarks";
   import CopyRow from "$lib/scenario/CopyRow.svelte";
   import GroupFold from "$lib/scenario/GroupFold.svelte";
   import { scenario } from "$lib/scenario/state.svelte";
@@ -114,6 +116,23 @@
     reveal(next.key);
   }
 
+  // ── 책갈피 (→ 016 FR-012) ──
+  function goToBookmark(id: number) {
+    const key = firstKey(id);
+    if (key === null) return;
+    // 목록 버튼 등에 남은 포커스를 놓아야 이어서 Enter로 복사할 수 있다
+    (document.activeElement as HTMLElement | null)?.blur();
+    selectedKey = key;
+    reveal(key, "center");
+  }
+
+  const chord = new TabChord((step) => {
+    const here = rows.find((r) => r.key === selectedKey)?.index ?? -1;
+    const all = scenario.bookmarks;
+    const next = step === 1 ? all.find((b) => b.index > here) : all.findLast((b) => b.index < here);
+    if (next) goToBookmark(next.block.id);
+  });
+
   function stepSection(step: 1 | -1) {
     const next = scenario.activeIndex + step;
     if (next >= 0 && next < scenario.sections.length) scenario.activeIndex = next;
@@ -126,6 +145,8 @@
     if (target.closest("input, textarea, .macro-panel")) return;
     const box = target.closest("[role=listbox]");
     if (box && box !== list) return;
+    // 책갈피가 있고 버튼에 포커스가 없을 때만 Tab을 쓴다 (키보드로 버튼을 오가는 길을 막지 않게)
+    if (scenario.bookmarks.length && !target.closest("button, [role=dialog]") && chord.keydown(e)) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       selectRelative(1);
@@ -155,7 +176,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onWindowKeydown} />
+<svelte:window onkeydown={onWindowKeydown} onkeyup={chord.keyup} onblur={chord.release} />
 
 <section class="panel" aria-label="시나리오">
   <header>
@@ -170,6 +191,7 @@
       <button class="icon-btn" onclick={() => stepSection(1)} disabled={scenario.activeIndex >= scenario.sections.length - 1} title="다음 집합 (→)">
         <ChevronRight size={16} />
       </button>
+      {#if scenario.bookmarks.length}<BookmarkMenu onpick={goToBookmark} />{/if}
       {#if scenario.status === "processing"}
         <span class="muted processing"><LoaderCircle size={12} class="spin" /> {scenario.progress.done}/{scenario.progress.total}{scenario.progress.unit}</span>
       {/if}
@@ -187,7 +209,7 @@
     {#each rows as { key, block, index, line }, i (key)}
       {#if line === 0 && block.type === "group"}
         <div class="group-head" style:--tag={tags.get(block.tag)?.color}>
-          <span class="group-name"><GroupFold {block} /><Group size={12} /> {scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""} · 한 줄씩</span>
+          <span class="group-name"><GroupFold {block} /><Group size={12} /> {scenario.groupLabels.get(block.id)}{block.title ? ` · ${block.title}` : ""} · 한 줄씩{#if block.bookmark}<span class="bookmark" title="책갈피"><Bookmark size={11} fill="currentColor" />{block.bookmark.name ?? ""}</span>{/if}</span>
           <button class="btn sm" onclick={() => setExpanded(block, false)} title="다시 카드 하나로 합쳐 한 번에 복사합니다">덩어리로</button>
         </div>
       {/if}
@@ -214,7 +236,7 @@
       </p>
     {/each}
   </div>
-  <p class="keys muted">카드를 누르면 복사 · ↑↓ 고르기 · Enter 복사 · ←→ 집합 이동 · Esc 편집으로</p>
+  <p class="keys muted">카드를 누르면 복사 · ↑↓ 고르기 · Enter 복사 · ←→ 집합 이동{scenario.bookmarks.length ? " · Tab+←/→ 책갈피" : ""} · Esc 편집으로</p>
 </section>
 
 <style>
@@ -285,6 +307,14 @@
     color: color-mix(in srgb, var(--tag, var(--text-muted)) 60%, var(--text));
     font-size: 12px;
     font-weight: 600;
+  }
+
+  .bookmark {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 6px;
+    color: var(--accent);
   }
 
   .empty {

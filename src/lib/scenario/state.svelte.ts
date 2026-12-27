@@ -10,6 +10,7 @@ import { GM_TAG, isSecret, tags } from "./tags.svelte";
 import type {
   Bgm,
   Block,
+  Bookmark,
   Crop,
   SaveFile,
   SavedBlock,
@@ -119,11 +120,17 @@ function packBlock(b: Block): SavedBlock {
   if (b.note) o.n = b.note;
   if (b.speaker) o.s = b.speaker;
   if (b.bgm) o.bg = b.bgm.memo ? [b.bgm.videoId, b.bgm.memo] : [b.bgm.videoId];
+  if (b.bookmark) o.bk = b.bookmark.name || 1;
   return o;
 }
 
+function readBookmark(saved: unknown): Bookmark | undefined {
+  if (typeof saved === "string" && saved.trim()) return { name: saved };
+  return saved ? {} : undefined;
+}
+
 function unpackBlock(o: SavedBlock): Block {
-  const common = { id: nextId(), page: o.p ?? null, used: !!o.u, note: o.n, speaker: o.s, bgm: readBgm(o.bg) };
+  const common = { id: nextId(), page: o.p ?? null, used: !!o.u, note: o.n, speaker: o.s, bgm: readBgm(o.bg), bookmark: readBookmark(o.bk) };
   if (o.t === "i") return { type: "image", imageId: o.im ?? null, caption: o.c ?? null, ...common };
   if (o.t === "g" || o.t === "h") return { type: "group", text: o.x ?? "", title: o.ti, tag: o.t === "h" ? "handout" : o.tg, collapsed: o.f ? true : undefined, ...common };
   const text = o.x ?? "";
@@ -201,7 +208,10 @@ type UndoEntry =
   | { kind: "merge"; mergedId: number; first: Section; second: Section }
   | { kind: "split"; original: Section; newId: number }
   | { kind: "add"; id: number }
-  | { kind: "rename"; id: number; label: string };
+  | { kind: "rename"; id: number; label: string }
+  /** 바꾸기 전 집합 순서 (id) */
+  | { kind: "order"; ids: number[] }
+  | { kind: "bookmark"; blockId: number; bookmark: Bookmark };
 
 /**
  * 집합 크기: 한 집합이 너무 크면 열 때 느리고 검증하기도 버겁다.
@@ -243,6 +253,14 @@ function pageLabel(blocks: Block[]): string | null {
   const from = Math.min(...pages);
   const to = Math.max(...pages);
   return from === to ? `${from}쪽` : `${from}–${to}쪽`;
+}
+
+/** 복제한 집합의 이름: 「이름 (복사본)」, 이미 있으면 「이름 (복사본 2)」 … */
+function copyLabel(label: string, taken: string[]): string {
+  const base = label.replace(/ \(복사본(?: \d+)?\)$/, "");
+  let name = `${base} (복사본)`;
+  for (let n = 2; taken.includes(name); n++) name = `${base} (복사본 ${n})`;
+  return name;
 }
 
 /** 자동으로 붙은 이름인지 (사람이 바꾼 이름은 나눌 때 그대로 살린다) */
@@ -661,6 +679,20 @@ class ScenarioState {
       this.sections[index].label = entry.label;
       return index;
     }
+    if (entry.kind === "order") {
+      const activeId = this.active?.id;
+      const rank = new Map(entry.ids.map((id, i) => [id, i]));
+      this.sections = [...this.sections].sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+      this.activeIndex = Math.max(0, this.sections.findIndex((s) => s.id === activeId));
+      return this.activeIndex;
+    }
+    if (entry.kind === "bookmark") {
+      const found = this.find(entry.blockId);
+      if (!found) return null;
+      found.block.bookmark = entry.bookmark;
+      this.activeIndex = found.sectionIndex;
+      return found.sectionIndex;
+    }
     if (entry.kind === "merge") {
       const index = this.sections.findIndex((s) => s.id === entry.mergedId);
       if (index < 0) return null;
@@ -737,6 +769,40 @@ class ScenarioState {
     return created.id;
   }
 
+  /**
+   * 집합을 통째로 복제해 바로 아래에 넣고 연다 (되돌리기 가능). 줄의 서식·메모·화자·BGM·책갈피·그룹이 모두 같다.
+   * 「복사함」 표시는 진행 상태라 새로 시작하고, 조사 맵의 연결은 원본에 남는다.
+   */
+  duplicateSection(id: number): number | null {
+    const index = this.sections.findIndex((s) => s.id === id);
+    if (index < 0) return null;
+    const source = $state.snapshot(this.sections[index]) as Section;
+    const created: Section = {
+      ...source,
+      id: nextId(),
+      label: copyLabel(source.label, this.sections.map((s) => s.label)),
+      blocks: source.blocks.map((b) => ({ ...b, id: nextId(), used: false })),
+    };
+    this.sections.splice(index + 1, 0, created);
+    this.#pushUndo({ kind: "add", id: created.id });
+    this.activeIndex = index + 1;
+    return created.id;
+  }
+
+  /** 집합을 `to`번째 자리(옮긴 뒤 기준)로 옮긴다 (되돌리기 가능). 보고 있던 집합은 그대로 열려 있다. */
+  moveSection(id: number, to: number) {
+    const from = this.sections.findIndex((s) => s.id === id);
+    const target = Math.max(0, Math.min(this.sections.length - 1, to));
+    if (from < 0 || from === target) return;
+    const activeId = this.active?.id;
+    this.#pushUndo({ kind: "order", ids: this.sections.map((s) => s.id) });
+    const next = [...this.sections];
+    const [moved] = next.splice(from, 1);
+    next.splice(target, 0, moved);
+    this.sections = next;
+    this.activeIndex = Math.max(0, next.findIndex((s) => s.id === activeId));
+  }
+
   renameSection(id: number, label: string) {
     const section = this.sections.find((s) => s.id === id);
     const name = label.trim();
@@ -791,6 +857,7 @@ class ScenarioState {
     this.setText(prev, prev.text + joiner + block.text);
     if (block.note) prev.note = prev.note ? `${prev.note}\n${block.note}` : block.note;
     prev.speaker ??= block.speaker;
+    prev.bookmark ??= block.bookmark;
     this.#keepOneBgm(prev, [block]);
     loc.section.blocks.splice(loc.index, 1);
     return { id: prev.id, caret: caret + joiner.length };
@@ -854,6 +921,7 @@ class ScenarioState {
       page: chosen.find((b) => b.page != null)?.page ?? null,
       used: false,
       note: notes.length ? notes.join("\n") : undefined,
+      bookmark: chosen.find((b) => b.bookmark)?.bookmark,
     };
     this.#keepOneBgm(created, chosen);
     const at = section.blocks.indexOf(chosen[0]);
@@ -904,6 +972,7 @@ class ScenarioState {
     const created = (lines.length ? lines : [""]).map((text) => makeSentence(nextId(), text, block.page));
     created[0].note = block.note;
     created[0].bgm = block.bgm;
+    created[0].bookmark = block.bookmark;
     loc.section.blocks.splice(loc.index, 1, ...created);
     return created[0].id;
   }
@@ -918,6 +987,27 @@ class ScenarioState {
     const loc = this.#locate(block.id);
     if (loc) this.#snapshot(loc.section);
     block.bgm = bgm;
+  }
+
+  // ── 책갈피 (→ specs/016-bookmarks) ──
+
+  /** 지금 집합의 책갈피 (줄 순서) */
+  bookmarks = $derived((this.active?.blocks ?? []).flatMap((block, index) => (block.bookmark ? [{ block, index }] : [])));
+
+  /** 줄에 책갈피를 꽂거나 뺀다. 뺀 것은 「집합 되돌리기」로 이름까지 돌아온다. */
+  toggleBookmark(id: number) {
+    const block = this.find(id)?.block;
+    if (!block) return;
+    if (block.bookmark) {
+      this.#pushUndo({ kind: "bookmark", blockId: id, bookmark: $state.snapshot(block.bookmark) as Bookmark });
+      block.bookmark = undefined;
+    } else {
+      block.bookmark = {};
+    }
+  }
+
+  renameBookmark(block: Block, name: string) {
+    if (block.bookmark) block.bookmark = name.trim() ? { name: name.trim() } : {};
   }
 
   /**

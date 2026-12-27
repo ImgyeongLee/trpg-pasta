@@ -2,7 +2,7 @@
   // 복사 페이지의 시나리오 카드. 카드 자체를 누르면 복사된다 (GM 메모는 참고용으로만 보이고 복사되지 않는다).
   // `line`을 주면 「한 줄씩」 펼친 그룹의 그 줄만 보여주고 복사한다.
   import { copyImage, copyText } from "$lib/clipboard";
-  import { BookKey, Check, Copy, Group, Rows3, StickyNote, TriangleAlert, UserRound } from "$lib/icons";
+  import { BookKey, Bookmark, Check, Copy, Group, Rows3, StickyNote, TriangleAlert, UserRound } from "$lib/icons";
   import { layout } from "$lib/layout.svelte";
   import BgmNote from "./BgmNote.svelte";
   import GroupFold, { foldPreview } from "./GroupFold.svelte";
@@ -98,8 +98,11 @@
   {onclick}
   onkeydown={() => {}}
 >
-  <span class="num">{index + 1}{#if line !== undefined}<small>·{line + 1}</small>{/if}</span>
+  <span class="num">{#if block.bookmark && line === undefined}<span class="mark" title="책갈피"><Bookmark size={12} fill="currentColor" /></span>{/if}{index + 1}{#if line !== undefined}<small>·{line + 1}</small>{/if}</span>
   <div class="content">
+    {#if block.bookmark?.name && line === undefined}
+      <span class="bookmark" title="책갈피 — 복사되지 않습니다">{block.bookmark.name}</span>
+    {/if}
     {#if block.speaker}
       <span class="speaker" title="화자 — 복사되지 않습니다"><UserRound size={11} /> {block.speaker}</span>
     {/if}
@@ -179,7 +182,7 @@
   }
 
   /* 복사한 줄은 흐리게. 단, GM 메모는 계속 참고할 수 있게 그대로 둔다. */
-  .row.used .content > :not(.note, .speaker),
+  .row.used .content > :not(.note, .speaker, .bookmark),
   .row.used .num {
     opacity: 0.45;
   }
@@ -310,6 +313,25 @@
 
   .tagged .group-label {
     color: color-mix(in srgb, var(--tag) 60%, var(--text));
+  }
+
+  .mark {
+    display: inline-flex;
+    color: var(--accent);
+  }
+
+  /* 책갈피 이름: 참고용. 복사되지 않는다. */
+  .bookmark {
+    display: table;
+    margin-bottom: 3px;
+    padding: 0 7px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 600;
+    user-select: none;
+    -webkit-user-select: none;
   }
 
   /* 화자: 참고용. 복사되지 않는다. */

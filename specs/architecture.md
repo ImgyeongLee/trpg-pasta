@@ -44,7 +44,8 @@ src/
     ScenarioPrep.svelte  편집 페이지 (윗줄, 줄 찾기 칩, 집합 목록, 이름 치환 패널, 원본 보기)
     editor/           CodeMirror 편집기 (SectionEditor, lines, decorations, LineBar, GroupCard, api)
     viewer/           원본 보기 (PdfViewer, GdocViewer, TextViewer, match, sync)
-    TagPicker, CopyRow, NoteEditor, SpeakerTag, ImageView, SectionList, RulesPanel, ExportMenu, ImportPanel
+    bookmarks.ts      책갈피 공용 (목록에 보일 첫머리, Tab을 누른 채 화살표를 읽는 TabChord)
+    TagPicker, CopyRow, BookmarkMenu, NoteEditor, SpeakerTag, ImageView, SectionList, RulesPanel, ExportMenu, ImportPanel
     BgmEditor, BgmNote, NoraboxButton   줄 BGM 달기 칸, 줄 아래 BGM 칸(복사 카드·그룹 카드 공통), 「브금방 만들기」
   lib/play/           복사 페이지 (CopyPage, ScenarioCopyPanel: 카드 키(`블록 id` 또는 펼친 그룹의 `블록 id:줄`)로 고르고, 집합마다 보던 위치를 모듈 변수에 기억, GroupList). 그룹 펼침·줄 복사 표시는 `scenario.expandedGroups`·`usedLines` (실행 중만)
   lib/macros/         채팅 매크로 (state, template, MacroBoard, MacroList, MacroCard)
@@ -78,7 +79,9 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 - 그림·그룹 줄은 문서에서 자리표시 글자 하나(`IMAGE_CHAR` U+FFFC, `GROUP_CHAR` U+E000)이고, `decorations.ts`가 그 줄을 Svelte 컴포넌트(ImageView, GroupCard)를 띄운 블록 위젯으로 바꾼다. `protectImages`가 그 줄에 글자가 섞이거나 이웃 줄과 합쳐지는 것을 막는다. 그룹 위젯은 접힘 상태가 바뀌면 다른 위젯으로 비교되지만(`eq`) `updateDOM`으로 카드는 그대로 두어, 편집기가 줄 높이만 다시 잰다. 접기 버튼·미리보기는 `GroupFold.svelte`(편집기·복사 페이지·매크로 모음 공용).
 - 줄 정보(종류·메모·화자·경고)는 편집기 밖(Svelte 상태)에 있고, `lineMeta` facet으로 읽어 `refreshMeta` 효과로 다시 그린다.
 - 편집기 밖에서 블록이 바뀌면(집합 나누기·그룹 묶기·되돌리기·세이브 열기) 서명을 비교해 편집기 상태를 다시 만든다.
-- 편집기 밖에서 편집기를 움직일 때는 `editor/api.svelte.ts`의 `editor.handle`(focus, jumpNext, deleteLines, selectAll)과 `focus.ts`의 `focusBlock`을 쓴다.
+- 책갈피(→ 016)는 블록의 `bookmark`에 있고, `scenario.bookmarks`가 지금 집합 것을 줄 순서로 모은다. 편집기에서는 `bookmarkGutter`(맨 왼쪽)와 이름 위젯으로 보인다. 그림·그룹 줄은 줄 전체가 위젯이라 거터의 `widgetMarker`로 따로 그린다.
+- 집합 복제(`duplicateSection`)는 집합을 통째로 깊은 복사(`$state.snapshot`)하고 집합·블록 id만 새로 준다. 그래서 블록에 새 서식이 생겨도 따로 손대지 않고 따라간다 (「복사함」만 지움). 순서 바꾸기는 `moveSection`이고, 맵의 연결 번호는 저장할 때 다시 계산하므로 손댈 것이 없다.
+- 편집기 밖에서 편집기를 움직일 때는 `editor/api.svelte.ts`의 `editor.handle`(focus, jumpNext, jumpBookmark, deleteLines, selectAll)과 `focus.ts`의 `focusBlock`을 쓴다.
 
 ## PDF 추출
 
@@ -111,7 +114,7 @@ GroupTag { id, name, color /* #rrggbb */, preset?, secret? /* GM 정보: 복사�
 ### 세이브 형식 (`SaveFile`, version 1)
 
 `format`, `version`, `name`, `savedAt`, `source`(텍스트 원문 / PDF 지문 SHA-256·크기), `options`, `stats`, `rules`, `activeIndex`, `crops`(그림 id → [쪽, x, y, w, h]), `sections`, `notes`(GM 메모, 없으면 메모 없음: `i`·`t` 제목·`h` 정리된 HTML·`u` 고친 때·`c` 색(노랑이면 생략). 열 때 `sanitize`로 다시 정리), `maps`(조사 맵, 없으면 맵 없음: `i`·`n`, `nodes`[`i`, `k` p 장소/o 조사 대상, `n`, `x`, `y`, `d` 서술, `c` 판정[`i`, `s` 기능, `ok`, `ng`], `m` GM 메모], `e` 선 [from, to]. 내용은 `x` 직접 쓴 글(연결이면 그때의 사본) / `b` 연결한 블록 [집합 번호, 블록 번호]), `tags`(쓰인 만든 태그: `id`·`name`·`color`, 모아보기를 켰으면 `collect: true` — 없으면 꺼짐으로 읽으므로 예전 세이브도 그대로 열림).
-블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `f` 그룹 접힘(접혔을 때만 1), `im` 그림 id, `c` 그림 설명, `bg` BGM(`[영상 ID]` 또는 `[영상 ID, 메모]`, 없으면 BGM 없음 — 예전 세이브도 그대로 열림).
+블록은 짧은 키로 줄인다: `t` 종류(`s` 문장 / `i` 그림 / `g` 그룹), `x` 글, `k` 종류(`d` 대사 / `h` 제목), `w` 경고, `p` 쪽, `u` 복사함, `n` 메모, `s` 화자, `ti` 그룹 제목, `tg` 그룹 태그, `f` 그룹 접힘(접혔을 때만 1), `im` 그림 id, `c` 그림 설명, `bg` BGM(`[영상 ID]` 또는 `[영상 ID, 메모]`, 없으면 BGM 없음 — 예전 세이브도 그대로 열림), `bk` 책갈피(이름 없으면 `1`, 있으면 이름. 없으면 책갈피 없음).
 
 **호환 규칙** (`unpackBlocks`): 예전 `t: "h"`(핸드아웃) → `핸드아웃` 태그 그룹, 예전 `k: "g"`(GM 정보 줄) → 이어진 줄끼리 `GM 정보` 태그 그룹. 형식을 바꾸면 여기에 규칙을 더한다.
 

@@ -5,6 +5,8 @@ export interface EditorHandle {
   focus: (id: number, caret?: number) => boolean;
   /** 커서 다음 줄부터 조건에 맞는 줄로 이동 (끝까지 가면 처음부터) */
   jumpNext: (match: (id: number) => boolean) => boolean;
+  /** 다음(1)·이전(-1) 책갈피로 이동. 더 없으면 그 자리에 머문다 */
+  jumpBookmark: (step: 1 | -1) => void;
   /** 줄들을 지운다 (⌘Z로 되돌릴 수 있게 편집기 변경으로) */
   deleteLines: (ids: number[]) => void;
   selectAll: () => void;
